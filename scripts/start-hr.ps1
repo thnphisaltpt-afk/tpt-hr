@@ -98,7 +98,8 @@ try {
         Set-Content -LiteralPath $stamp -Value $hash -Encoding Ascii
     }
     # exFAT drives: newer Node reports EISDIR from readlink() on plain files, which stops Next; this remaps it.
-    $env:NODE_OPTIONS = '--require "' + (Join-Path $root 'scripts\exfat-readlink-fix.cjs') + '"'
+    # Forward slashes: inside NODE_OPTIONS a backslash is an escape character (C:\TPT-HR would become C:TPT-HR).
+    $env:NODE_OPTIONS = '--require "' + ((Join-Path $root 'scripts\exfat-readlink-fix.cjs') -replace '\\', '/') + '"'
 
     # 2. Database (its own PostgreSQL in .pgdata, port 5453, only reachable from this machine).
     if (!(Test-Port $dbPort)) {
