@@ -1,0 +1,20 @@
+"use client";
+
+import dynamic from "next/dynamic";
+import type { GarageData } from "./garage-map";
+
+export type { GarageData };
+
+/** three.js is loaded only on this page, in the browser, so no other page gets heavier. */
+const GarageMap = dynamic(() => import("./garage-map").then((m) => m.GarageMap), {
+  ssr: false,
+  loading: () => (
+    <div className="wh-stage flex h-[70vh] min-h-[440px] items-center justify-center rounded-2xl border border-line text-sm text-muted">
+      กำลังเตรียมแผนที่โรงจอดรถ…
+    </div>
+  ),
+});
+
+export function GarageMapLoader({ data }: { data: GarageData }) {
+  return <GarageMap data={data} />;
+}

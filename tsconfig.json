@@ -1,0 +1,49 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": [
+      "dom",
+      "dom.iterable",
+      "esnext"
+    ],
+    "allowJs": false,
+    "skipLibCheck": true,
+    "strict": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "jsx": "preserve",
+    "incremental": true,
+    "plugins": [
+      {
+        "name": "next"
+      }
+    ],
+    "paths": {
+      "@/*": [
+        "./src/*"
+      ]
+    }
+  },
+  "include": [
+    "**/*.ts",
+    "**/*.tsx",
+    ".next-atelier/types/**/*.ts",
+    ".next-debug/types/**/*.ts",
+    ".next-demo/types/**/*.ts",
+    ".next-e2e/types/**/*.ts",
+    ".next-equipment-expiry-eom/types/**/*.ts",
+    ".next-equipment-expiry/types/**/*.ts",
+    ".next-equipment-shared-codes/types/**/*.ts",
+    ".next-verify/types/**/*.ts",
+    ".next/types/**/*.ts",
+    "next-env.d.ts",
+    ".next-bisect/types/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules"
+  ]
+}

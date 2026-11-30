@@ -1,0 +1,1138 @@
+// EquipManage database schema — see docs/ARCHITECTURE.md §4
+// Conventions:
+//  - All timestamps are timestamptz (UTC); UI renders in Asia/Bangkok.
+//  - Money Decimal(14,2), material quantities Decimal(14,3).
+//  - Foreign keys use onDelete: Restrict so transactional history is never cascaded away.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ───────────────────────────── Users & access ─────────────────────────────
+
+model User {
+  id           String    @id @default(cuid())
+  username     String    @unique
+  email        String?   @unique
+  fullName     String    @map("full_name")
+  passwordHash String    @map("password_hash")
+  departmentId String?   @map("department_id")
+  isActive     Boolean   @default(true) @map("is_active")
+  /// Set when an administrator issues a temporary password; the user must choose a new one before doing anything else.
+  mustChangePassword Boolean @default(false) @map("must_change_password")
+  lastLoginAt  DateTime? @map("last_login_at") @db.Timestamptz
+  /// First-run tour finished or skipped; NULL shows it on the next page load.
+  tourSeenAt   DateTime? @map("tour_seen_at") @db.Timestamptz
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  department Department? @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  roles      UserRole[]
+  sessions   Session[]
+  requisitionTemplates RequisitionTemplate[]
+
+  @@map("users")
+}
+
+model Role {
+  id          String           @id @default(cuid())
+  code        String           @unique
+  name        String
+  description String?
+  isSystem    Boolean          @default(false) @map("is_system")
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime         @updatedAt @map("updated_at") @db.Timestamptz
+  permissions RolePermission[]
+  users       UserRole[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String           @id @default(cuid())
+  code        String           @unique // e.g. "stock:issue"
+  module      String
+  description String
+  roles       RolePermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       String     @map("role_id")
+  permissionId String     @map("permission_id")
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model UserRole {
+  userId String @map("user_id")
+  roleId String @map("role_id")
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role   Role   @relation(fields: [roleId], references: [id], onDelete: Restrict)
+
+  @@id([userId, roleId])
+  @@map("user_roles")
+}
+
+model Session {
+  id        String   @id // sha256 of the opaque cookie token
+  userId    String   @map("user_id")
+  expiresAt DateTime @map("expires_at") @db.Timestamptz
+  ip        String?
+  userAgent String?  @map("user_agent")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+// ───────────────────────────── Master data ─────────────────────────────
+
+model Department {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  name      String
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  users     User[]
+  vehicles  Vehicle[]
+
+  @@map("departments")
+}
+
+model Location {
+  id        String     @id @default(cuid())
+  code      String     @unique
+  name      String
+  parentId  String?    @map("parent_id")
+  isActive  Boolean    @default(true) @map("is_active")
+  createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime   @updatedAt @map("updated_at") @db.Timestamptz
+  parent    Location?  @relation("LocationTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children  Location[] @relation("LocationTree")
+
+  @@map("locations")
+}
+
+model EquipmentCategory {
+  id        String      @id @default(cuid())
+  code      String      @unique
+  name      String
+  isActive  Boolean     @default(true) @map("is_active")
+  /// Straight-line depreciation (v1.35): useful life in years for equipment of this category; null = not depreciated.
+  usefulLifeYears Int?  @map("useful_life_years")
+  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime    @updatedAt @map("updated_at") @db.Timestamptz
+  equipment Equipment[]
+
+  @@map("equipment_categories")
+}
+
+model MaterialCategory {
+  id        String     @id @default(cuid())
+  code      String     @unique
+  name      String
+  isActive  Boolean    @default(true) @map("is_active")
+  createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime   @updatedAt @map("updated_at") @db.Timestamptz
+  materials Material[]
+
+  @@map("material_categories")
+}
+
+/// Pack unit of a material (v1.37): 1 <name> = <factor> × the material's own unit.
+model MaterialPackUnit {
+  id         String   @id @default(cuid())
+  materialId String   @map("material_id")
+  name       String
+  factor     Decimal  @db.Decimal(14, 3)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+  material   Material @relation(fields: [materialId], references: [id], onDelete: Cascade)
+
+  @@unique([materialId, name])
+  @@map("material_pack_units")
+}
+
+model Unit {
+  id        String     @id @default(cuid())
+  code      String     @unique
+  name      String
+  materials Material[]
+
+  @@map("units")
+}
+
+model Supplier {
+  id             String          @id @default(cuid())
+  code           String          @unique
+  name           String
+  taxId          String?         @map("tax_id")
+  contactName    String?         @map("contact_name")
+  phone          String?
+  email          String?
+  address        String?
+  isActive       Boolean         @default(true) @map("is_active")
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime        @updatedAt @map("updated_at") @db.Timestamptz
+  purchaseOrders PurchaseOrder[]
+
+  @@map("suppliers")
+}
+
+// ───────────────────────────── Equipment ─────────────────────────────
+
+enum EquipmentStatus {
+  AVAILABLE // พร้อมใช้งาน
+  IN_USE // ใช้งานประจำ (มอบให้ผู้รับผิดชอบ)
+  ON_LOAN // ถูกยืม
+  UNDER_REPAIR // อยู่ระหว่างซ่อม
+  UNAVAILABLE // ไม่พร้อมใช้งาน (เสีย/รอตรวจสอบ)
+  RETIRED // เลิกใช้งาน (ใช้แทนการลบ)
+  LOST // สูญหาย
+}
+
+model Equipment {
+  id            String          @id @default(cuid())
+  code          String
+  name          String
+  categoryId    String          @map("category_id")
+  brand         String?
+  model         String?
+  serialNumber  String?         @map("serial_number")
+  specification String?
+  registeredAt  DateTime        @map("registered_at") @db.Date
+  purchasedAt   DateTime?       @map("purchased_at") @db.Date
+  purchasePrice Decimal?        @map("purchase_price") @db.Decimal(14, 2)
+  supplierId    String?         @map("supplier_id")
+  locationId    String?         @map("location_id")
+  departmentId  String?         @map("department_id")
+  custodianId   String?         @map("custodian_id")
+  status        EquipmentStatus @default(AVAILABLE)
+  warrantyUntil DateTime?       @map("warranty_until") @db.Date
+  /// Preventive maintenance (lib/equipment-pm.ts): every N months; next/last date; what to check.
+  pmEveryMonths Int?            @map("pm_every_months")
+  nextPmAt      DateTime?       @map("next_pm_at") @db.Date
+  lastPmAt      DateTime?       @map("last_pm_at") @db.Date
+  pmChecklist   String?         @map("pm_checklist")
+  note          String?
+  createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  createdById   String?         @map("created_by_id")
+  updatedAt     DateTime        @updatedAt @map("updated_at") @db.Timestamptz
+  updatedById   String?         @map("updated_by_id")
+
+  category          EquipmentCategory  @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  images            EquipmentImage[]
+  maintenanceOrders MaintenanceOrder[]
+  loanItems         LoanItem[]
+  stocktakeItems    StocktakeItem[]
+
+  @@index([status])
+  @@index([registeredAt])
+  @@index([categoryId])
+  @@unique([code, name])
+  @@map("equipment")
+}
+
+model EquipmentImage {
+  id           String    @id @default(cuid())
+  equipmentId  String    @map("equipment_id")
+  attachmentId String    @map("attachment_id")
+  isPrimary    Boolean   @default(false) @map("is_primary")
+  sortOrder    Int       @default(0) @map("sort_order")
+  equipment    Equipment @relation(fields: [equipmentId], references: [id], onDelete: Restrict)
+
+  @@map("equipment_images")
+}
+
+// ───────────────────────────── Maintenance ─────────────────────────────
+
+enum MaintenanceStatus {
+  NEW // แจ้งซ่อมใหม่
+  INSPECTING // รอตรวจสอบ
+  PENDING_APPROVAL // รออนุมัติ
+  IN_PROGRESS // กำลังซ่อม
+  WAITING_PARTS // รออะไหล่
+  COMPLETED // ซ่อมเสร็จ
+  UNREPAIRABLE // ซ่อมไม่ได้
+  CANCELLED // ยกเลิก
+}
+
+enum Urgency {
+  LOW
+  NORMAL
+  HIGH
+  CRITICAL
+}
+
+model MaintenanceOrder {
+  id                    String            @id @default(cuid())
+  docNo                 String            @unique @map("doc_no")
+  // Exactly one of equipment / vehicle (DB check maintenance_orders_target_one).
+  equipmentId           String?           @map("equipment_id")
+  vehicleId             String?           @map("vehicle_id")
+  /** The job this repair belongs to; its cost is counted in the job summary. */
+  jobId                 String?           @map("job_id")
+  reporterId            String            @map("reporter_id")
+  departmentId          String?           @map("department_id")
+  reportedAt            DateTime          @default(now()) @map("reported_at") @db.Timestamptz
+  repairType            String            @map("repair_type")
+  urgency               Urgency           @default(NORMAL)
+  symptom               String
+  blocksUsage           Boolean           @default(true) @map("blocks_usage")
+  technicianId          String?           @map("technician_id")
+  startedAt             DateTime?         @map("started_at") @db.Timestamptz
+  repairDetail          String?           @map("repair_detail")
+  partsUsed             String?           @map("parts_used")
+  laborCost             Decimal           @default(0) @map("labor_cost") @db.Decimal(14, 2)
+  partsCost             Decimal           @default(0) @map("parts_cost") @db.Decimal(14, 2)
+  otherCost             Decimal           @default(0) @map("other_cost") @db.Decimal(14, 2)
+  totalCost             Decimal           @default(0) @map("total_cost") @db.Decimal(14, 2)
+  completedAt           DateTime?         @map("completed_at") @db.Timestamptz
+  status                MaintenanceStatus @default(NEW)
+  vendorName            String?           @map("vendor_name")
+  sourceLoanItemId      String?           @map("source_loan_item_id")
+  // Equipment status when this order took it out of service, and the status set at close (SRS 5.6).
+  equipmentStatusBefore EquipmentStatus?  @map("equipment_status_before")
+  equipmentStatusAfter  EquipmentStatus?  @map("equipment_status_after")
+  /// Opened for scheduled preventive maintenance; completing it moves the equipment's next PM date on.
+  isPreventive          Boolean           @default(false) @map("is_preventive")
+  note                  String?
+  createdAt             DateTime          @default(now()) @map("created_at") @db.Timestamptz
+  createdById           String?           @map("created_by_id")
+  updatedAt             DateTime          @updatedAt @map("updated_at") @db.Timestamptz
+  updatedById           String?           @map("updated_by_id")
+
+  equipment Equipment?        @relation(fields: [equipmentId], references: [id], onDelete: Restrict)
+  vehicle   Vehicle?          @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  job       Job?              @relation(fields: [jobId], references: [id], onDelete: Restrict)
+  costs     MaintenanceCost[]
+
+  @@index([equipmentId, status])
+  @@index([vehicleId])
+  @@index([jobId])
+  @@index([completedAt])
+  @@map("maintenance_orders")
+}
+
+enum MaintenanceCostType {
+  LABOR
+  PARTS
+  OTHER
+}
+
+model MaintenanceCost {
+  id                 String              @id @default(cuid())
+  maintenanceOrderId String              @map("maintenance_order_id")
+  type               MaintenanceCostType
+  description        String
+  quantity           Decimal             @default(1) @db.Decimal(14, 3)
+  unitCost           Decimal             @map("unit_cost") @db.Decimal(14, 2)
+  amount             Decimal             @db.Decimal(14, 2)
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz
+  createdById        String?             @map("created_by_id")
+  /** Part taken from stock: the material and the ledger row that issued it (null = bought outside / labour / other). */
+  materialId         String?             @map("material_id")
+  stockTxId          String?             @map("stock_tx_id")
+  order              MaintenanceOrder    @relation(fields: [maintenanceOrderId], references: [id], onDelete: Restrict)
+  material           Material?           @relation(fields: [materialId], references: [id], onDelete: Restrict)
+
+  @@map("maintenance_costs")
+}
+
+// ───────────────────────────── Materials & stock ─────────────────────────────
+
+enum MaterialStatus {
+  ACTIVE
+  INACTIVE
+}
+
+model Material {
+  id             String         @id @default(cuid())
+  code           String         @unique
+  name           String
+  categoryId     String         @map("category_id")
+  description    String?
+  unitId         String         @map("unit_id")
+  // Only ever changed by services/stock.ts → postStockMovement(); CHECK (>= 0) added in migration.
+  quantityOnHand Decimal        @default(0) @map("quantity_on_hand") @db.Decimal(14, 3)
+  minQuantity    Decimal        @default(0) @map("min_quantity") @db.Decimal(14, 3)
+  locationId     String?        @map("location_id")
+  unitPrice      Decimal        @default(0) @map("unit_price") @db.Decimal(14, 2)
+  mainSupplierId String?        @map("main_supplier_id")
+  imageId        String?        @map("image_id")
+  status         MaterialStatus @default(ACTIVE)
+  note           String?
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz
+  createdById    String?        @map("created_by_id")
+  updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz
+  updatedById    String?        @map("updated_by_id")
+  /// Set on a "reusable" twin: leftovers returned as reusable are kept here, apart from new consumable stock.
+  reuseOfId      String?        @unique @map("reuse_of_id")
+
+  category           MaterialCategory     @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  unit               Unit                 @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  reuseOf            Material?            @relation("MaterialReuse", fields: [reuseOfId], references: [id], onDelete: Restrict)
+  reusable           Material?            @relation("MaterialReuse")
+  transactions       StockTransaction[]
+  requisitionItems   RequisitionItem[]
+  templateItems      RequisitionTemplateItem[]
+  returnItems        MaterialReturnItem[]
+  purchaseOrderItems PurchaseOrderItem[]
+  goodsReceiptItems  GoodsReceiptItem[]
+  stocktakeItems     StocktakeItem[]
+  repairParts        MaintenanceCost[]
+
+  packUnits          MaterialPackUnit[]
+  @@map("materials")
+}
+
+enum StockTxType {
+  RECEIPT // รับเข้า (จากการจัดซื้อ)
+  ISSUE // จ่ายออก (จากใบเบิก)
+  RETURN // คืน (วัสดุเหลือใช้)
+  ADJUSTMENT // ปรับยอด (ตรวจนับ / อื่น ๆ)
+}
+
+// Append-only ledger. No updated_at; never updated or deleted by the application.
+model StockTransaction {
+  id            String      @id @default(cuid())
+  txNo          String      @unique @map("tx_no")
+  materialId    String      @map("material_id")
+  occurredAt    DateTime    @default(now()) @map("occurred_at") @db.Timestamptz
+  type          StockTxType
+  qtyBefore     Decimal     @map("qty_before") @db.Decimal(14, 3)
+  qtyChange     Decimal     @map("qty_change") @db.Decimal(14, 3) // signed
+  qtyAfter      Decimal     @map("qty_after") @db.Decimal(14, 3)
+  unitCost      Decimal?    @map("unit_cost") @db.Decimal(14, 2)
+  refModule     String      @map("ref_module") // "requisition" | "goods_receipt" | "material_return" | "stocktake" | "manual"
+  refId         String      @map("ref_id")
+  refDocNo      String      @map("ref_doc_no")
+  refItemId     String?     @map("ref_item_id")
+  performedById String      @map("performed_by_id")
+  approvedById  String?     @map("approved_by_id")
+  note          String?
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz
+
+  material Material @relation(fields: [materialId], references: [id], onDelete: Restrict)
+
+  @@index([materialId, occurredAt])
+  @@index([refModule, refId])
+  @@index([occurredAt])
+  @@map("stock_transactions")
+}
+
+// ───────────────────────────── Stocktake ─────────────────────────────
+
+enum StocktakeStatus {
+  DRAFT
+  COUNTING
+  SUBMITTED // รอตรวจสอบ/อนุมัติ
+  APPROVED // อนุมัติและปรับยอดแล้ว
+  REJECTED
+  CANCELLED
+}
+
+enum StocktakeKind {
+  MATERIAL
+  EQUIPMENT
+}
+
+model StocktakeSession {
+  id          String          @id @default(cuid())
+  docNo       String          @unique @map("doc_no")
+  countDate   DateTime        @map("count_date") @db.Date
+  kind        StocktakeKind
+  counterId   String          @map("counter_id")
+  locationId  String?         @map("location_id")
+  reviewerId  String?         @map("reviewer_id")
+  reviewedAt  DateTime?       @map("reviewed_at") @db.Timestamptz
+  approverId  String?         @map("approver_id")
+  approvedAt  DateTime?       @map("approved_at") @db.Timestamptz
+  status      StocktakeStatus @default(DRAFT)
+  note        String?
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  createdById String?         @map("created_by_id")
+  updatedAt   DateTime        @updatedAt @map("updated_at") @db.Timestamptz
+  updatedById String?         @map("updated_by_id")
+  items       StocktakeItem[]
+
+  @@index([countDate])
+  @@map("stocktake_sessions")
+}
+
+model StocktakeItem {
+  id             String           @id @default(cuid())
+  sessionId      String           @map("session_id")
+  materialId     String?          @map("material_id")
+  equipmentId    String?          @map("equipment_id")
+  systemQty      Decimal          @map("system_qty") @db.Decimal(14, 3) // snapshot at count time
+  countedQty     Decimal?         @map("counted_qty") @db.Decimal(14, 3)
+  variance       Decimal?         @db.Decimal(14, 3)
+  varianceReason String?          @map("variance_reason")
+  attachmentId   String?          @map("attachment_id")
+  adjustmentTxId String?          @map("adjustment_tx_id")
+  session        StocktakeSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  material       Material?        @relation(fields: [materialId], references: [id], onDelete: Restrict)
+  equipment      Equipment?       @relation(fields: [equipmentId], references: [id], onDelete: Restrict)
+
+  @@unique([sessionId, materialId])
+  @@unique([sessionId, equipmentId])
+  @@map("stocktake_items")
+}
+
+// ───────────────────────────── Requisitions ─────────────────────────────
+
+enum RequisitionStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED // อนุมัติแล้ว / รอจ่าย
+  REJECTED
+  PARTIALLY_ISSUED
+  ISSUED
+  CANCELLED
+}
+
+model Requisition {
+  id           String            @id @default(cuid())
+  docNo        String            @unique @map("doc_no")
+  requestedAt  DateTime          @default(now()) @map("requested_at") @db.Timestamptz
+  requesterId  String            @map("requester_id")
+  departmentId String?           @map("department_id")
+  purpose      String
+  approverId   String?           @map("approver_id")
+  approvedAt   DateTime?         @map("approved_at") @db.Timestamptz
+  status       RequisitionStatus @default(DRAFT)
+  note         String?
+  createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz
+  createdById  String?           @map("created_by_id")
+  updatedAt    DateTime          @updatedAt @map("updated_at") @db.Timestamptz
+  updatedById  String?           @map("updated_by_id")
+  /// Equipment part of the same document (ใบเบิกเดียวทั้งวัสดุและอุปกรณ์). The loan keeps its own hand-over/return workflow.
+  loanId       String?           @unique @map("loan_id")
+  loan         Loan?             @relation(fields: [loanId], references: [id], onDelete: Restrict)
+  /// The job (งาน) this requisition belongs to; one job may draw on many requisitions over several days.
+  jobId        String?           @map("job_id")
+  job          Job?              @relation(fields: [jobId], references: [id], onDelete: Restrict)
+  items        RequisitionItem[]
+  returns      MaterialReturn[]
+  expenses     RequisitionExpense[]
+
+  @@index([requestedAt])
+  @@index([status])
+  @@index([jobId])
+  @@map("requisitions")
+}
+
+enum JobStatus {
+  OPEN // กำลังดำเนินการ — เพิ่มใบเบิกเข้างานได้
+  CLOSED // ปิดงานแล้ว
+}
+
+/// A job (งาน) that draws on several requisitions and vehicle trips, often over several days. Its cost is the job cost
+/// of every linked requisition (materials issued − returned + advance payments + emergency purchases) plus the fuel
+/// bills of every linked vehicle trip.
+model Job {
+  id           String        @id @default(cuid())
+  docNo        String        @unique @map("doc_no")
+  name         String
+  location     String?
+  customer     String?
+  description  String?
+  startDate    DateTime      @map("start_date") @db.Date
+  endDate      DateTime?     @map("end_date") @db.Date
+  status       JobStatus     @default(OPEN)
+  closedAt     DateTime?     @map("closed_at") @db.Timestamptz
+  closedById   String?       @map("closed_by_id")
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  createdById  String?       @map("created_by_id")
+  updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz
+  updatedById  String?       @map("updated_by_id")
+  requisitions Requisition[]
+  trips        VehicleTrip[]
+  repairs      MaintenanceOrder[]
+
+  @@index([status])
+  @@index([startDate])
+  @@map("jobs")
+}
+
+enum RequisitionExpenseKind {
+  ADVANCE // สำรองจ่าย
+  EMERGENCY // ซื้อฉุกเฉิน (ค่าใช้จ่ายของงาน ไม่เข้าคลัง)
+}
+
+/// A bill paid for the job of one requisition: advance payments and emergency purchases. Bill photos are attachments
+/// (module "requisition_expense"). Counted in the job cost and in the monthly expense by paid date.
+model RequisitionExpense {
+  id            String                 @id @default(cuid())
+  requisitionId String                 @map("requisition_id")
+  kind          RequisitionExpenseKind
+  paidAt        DateTime               @map("paid_at") @db.Date
+  billNo        String?                @map("bill_no")
+  vendor        String?
+  description   String
+  amount        Decimal                @db.Decimal(14, 2)
+  note          String?
+  createdAt     DateTime               @default(now()) @map("created_at") @db.Timestamptz
+  createdById   String?                @map("created_by_id")
+  updatedAt     DateTime               @updatedAt @map("updated_at") @db.Timestamptz
+  updatedById   String?                @map("updated_by_id")
+  requisition   Requisition            @relation(fields: [requisitionId], references: [id], onDelete: Restrict)
+
+  @@index([requisitionId])
+  @@index([paidAt])
+  @@map("requisition_expenses")
+}
+
+model RequisitionItem {
+  id            String      @id @default(cuid())
+  requisitionId String      @map("requisition_id")
+  materialId    String      @map("material_id")
+  requestedQty  Decimal     @map("requested_qty") @db.Decimal(14, 3)
+  approvedQty   Decimal?    @map("approved_qty") @db.Decimal(14, 3)
+  issuedQty     Decimal     @default(0) @map("issued_qty") @db.Decimal(14, 3)
+  returnedQty   Decimal     @default(0) @map("returned_qty") @db.Decimal(14, 3)
+  lastIssuedAt  DateTime?   @map("last_issued_at") @db.Timestamptz
+  lastIssuerId  String?     @map("last_issuer_id")
+  note          String?
+  requisition   Requisition @relation(fields: [requisitionId], references: [id], onDelete: Restrict)
+  material      Material    @relation(fields: [materialId], references: [id], onDelete: Restrict)
+
+  @@unique([requisitionId, materialId])
+  @@map("requisition_items")
+}
+
+// ───────────────────────────── Loans (equipment) ─────────────────────────────
+
+enum LoanStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  ON_LOAN
+  PARTIALLY_RETURNED
+  RETURNED
+  CANCELLED
+  // "เกินกำหนด" is derived (dueAt < now and not RETURNED) so it can never go stale.
+}
+
+enum ItemCondition {
+  GOOD
+  FAIR
+  DAMAGED
+  LOST
+}
+
+model Loan {
+  id           String     @id @default(cuid())
+  docNo        String     @unique @map("doc_no")
+  loanedAt     DateTime?  @map("loaned_at") @db.Timestamptz
+  borrowerId   String     @map("borrower_id")
+  departmentId String?    @map("department_id")
+  purpose      String
+  approverId   String?    @map("approver_id")
+  approvedAt   DateTime?  @map("approved_at") @db.Timestamptz
+  issuerId     String?    @map("issuer_id")
+  dueAt        DateTime   @map("due_at") @db.Timestamptz
+  returnedAt   DateTime?  @map("returned_at") @db.Timestamptz
+  status       LoanStatus @default(DRAFT)
+  note         String?
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz
+  createdById  String?    @map("created_by_id")
+  updatedAt    DateTime   @updatedAt @map("updated_at") @db.Timestamptz
+  updatedById  String?    @map("updated_by_id")
+  items        LoanItem[]
+  requisition  Requisition?
+
+  @@index([dueAt, status])
+  @@map("loans")
+}
+
+model LoanItem {
+  id                 String         @id @default(cuid())
+  loanId             String         @map("loan_id")
+  equipmentId        String         @map("equipment_id")
+  conditionBefore    ItemCondition  @default(GOOD) @map("condition_before")
+  // Partial unique index (migration SQL): one open loan_item per equipment where is_out = true.
+  isOut              Boolean        @default(false) @map("is_out")
+  returnedAt         DateTime?      @map("returned_at") @db.Timestamptz
+  conditionAfter     ItemCondition? @map("condition_after")
+  receiverId         String?        @map("receiver_id")
+  returnNote         String?        @map("return_note")
+  returnAttachmentId String?        @map("return_attachment_id")
+  loan               Loan           @relation(fields: [loanId], references: [id], onDelete: Restrict)
+  equipment          Equipment      @relation(fields: [equipmentId], references: [id], onDelete: Restrict)
+
+  @@unique([loanId, equipmentId])
+  @@map("loan_items")
+}
+
+// ───────────────────────────── Material returns (leftovers) ─────────────────────────────
+
+enum MaterialReturnStatus {
+  DRAFT
+  SUBMITTED // รอตรวจรับ
+  ACCEPTED // ตรวจรับแล้ว (สต็อกเพิ่มแล้ว)
+  REJECTED
+  CANCELLED
+}
+
+enum MaterialCondition {
+  USABLE
+  DAMAGED
+}
+
+model MaterialReturn {
+  id            String               @id @default(cuid())
+  docNo         String               @unique @map("doc_no")
+  returnedAt    DateTime             @default(now()) @map("returned_at") @db.Timestamptz
+  returnerId    String               @map("returner_id")
+  departmentId  String?              @map("department_id")
+  /// Empty = leftover returned without a requisition (any material, valued at its unit price, no job credit).
+  requisitionId String?              @map("requisition_id")
+  inspectorId   String?              @map("inspector_id")
+  inspectedAt   DateTime?            @map("inspected_at") @db.Timestamptz
+  approverId    String?              @map("approver_id")
+  status        MaterialReturnStatus @default(DRAFT)
+  note          String?
+  createdAt     DateTime             @default(now()) @map("created_at") @db.Timestamptz
+  createdById   String?              @map("created_by_id")
+  updatedAt     DateTime             @updatedAt @map("updated_at") @db.Timestamptz
+  updatedById   String?              @map("updated_by_id")
+  requisition   Requisition?         @relation(fields: [requisitionId], references: [id], onDelete: Restrict)
+  items         MaterialReturnItem[]
+
+  @@index([returnedAt])
+  @@map("returns")
+}
+
+model MaterialReturnItem {
+  id                String             @id @default(cuid())
+  returnId          String             @map("return_id")
+  requisitionItemId String?            @map("requisition_item_id")
+  materialId        String             @map("material_id")
+  issuedQty         Decimal?           @map("issued_qty") @db.Decimal(14, 3) // snapshot; empty without a requisition
+  usedQty           Decimal            @map("used_qty") @db.Decimal(14, 3)
+  returnQty         Decimal            @map("return_qty") @db.Decimal(14, 3)
+  acceptedQty       Decimal?           @map("accepted_qty") @db.Decimal(14, 3)
+  condition         MaterialCondition?
+  note              String?
+  materialReturn    MaterialReturn     @relation(fields: [returnId], references: [id], onDelete: Restrict)
+  material          Material           @relation(fields: [materialId], references: [id], onDelete: Restrict)
+
+  @@unique([returnId, requisitionItemId])
+  @@map("return_items")
+}
+
+// ───────────────────────────── Purchasing ─────────────────────────────
+
+enum PurchaseOrderStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  ORDERED
+  PARTIALLY_RECEIVED
+  RECEIVED
+  CANCELLED
+}
+
+model PurchaseOrder {
+  id             String              @id @default(cuid())
+  docNo          String              @unique @map("doc_no")
+  orderDate      DateTime            @map("order_date") @db.Date
+  preparedById   String              @map("prepared_by_id")
+  supplierId     String              @map("supplier_id")
+  discountTotal  Decimal             @default(0) @map("discount_total") @db.Decimal(14, 2) // sum of line discounts
+  taxAmount      Decimal             @default(0) @map("tax_amount") @db.Decimal(14, 2)
+  shippingCost   Decimal             @default(0) @map("shipping_cost") @db.Decimal(14, 2)
+  subtotal       Decimal             @default(0) @db.Decimal(14, 2) // after line discounts
+  grandTotal     Decimal             @default(0) @map("grand_total") @db.Decimal(14, 2)
+  expectedAt     DateTime?           @map("expected_at") @db.Date
+  lastReceivedAt DateTime?           @map("last_received_at") @db.Timestamptz
+  approverId     String?             @map("approver_id")
+  approvedAt     DateTime?           @map("approved_at") @db.Timestamptz
+  status         PurchaseOrderStatus @default(DRAFT)
+  closedShortAt  DateTime?           @map("closed_short_at") @db.Timestamptz // A10: closed with outstanding qty
+  note           String?
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz
+  createdById    String?             @map("created_by_id")
+  updatedAt      DateTime            @updatedAt @map("updated_at") @db.Timestamptz
+  updatedById    String?             @map("updated_by_id")
+  supplier       Supplier            @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  items          PurchaseOrderItem[]
+  receipts       GoodsReceipt[]
+
+  @@index([orderDate])
+  @@index([status])
+  @@map("purchase_orders")
+}
+
+model PurchaseOrderItem {
+  id              String        @id @default(cuid())
+  purchaseOrderId String        @map("purchase_order_id")
+  materialId      String?       @map("material_id") // null = non-stock item (service, equipment)
+  description     String
+  orderedQty      Decimal       @map("ordered_qty") @db.Decimal(14, 3)
+  unitName        String        @map("unit_name")
+  /// Base units (the material's own unit) per ordered unit: 12 when ordered in โหล of a material counted in คู่.
+  unitFactor      Decimal       @default(1) @map("unit_factor") @db.Decimal(14, 3)
+  unitPrice       Decimal       @map("unit_price") @db.Decimal(14, 2)
+  discount        Decimal       @default(0) @db.Decimal(14, 2)
+  lineTotal       Decimal       @map("line_total") @db.Decimal(14, 2) // qty*price - discount
+  receivedQty     Decimal       @default(0) @map("received_qty") @db.Decimal(14, 3)
+  purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Restrict)
+  material        Material?     @relation(fields: [materialId], references: [id], onDelete: Restrict)
+
+  @@map("purchase_order_items")
+}
+
+model GoodsReceipt {
+  id                String             @id @default(cuid())
+  docNo             String             @unique @map("doc_no")
+  purchaseOrderId   String             @map("purchase_order_id")
+  receivedAt        DateTime           @map("received_at") @db.Timestamptz
+  receiverId        String             @map("receiver_id")
+  // A1/A2: value recognised as expense on receivedAt.
+  goodsValue        Decimal            @map("goods_value") @db.Decimal(14, 2)
+  allocatedTax      Decimal            @default(0) @map("allocated_tax") @db.Decimal(14, 2)
+  allocatedShipping Decimal            @default(0) @map("allocated_shipping") @db.Decimal(14, 2)
+  totalValue        Decimal            @map("total_value") @db.Decimal(14, 2)
+  /// Supplier delivery note / tax invoice numbers for this receipt (one receipt may cover several).
+  invoiceNos        String[]           @default([]) @map("invoice_nos")
+  note              String?
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz
+  createdById       String?            @map("created_by_id")
+  purchaseOrder     PurchaseOrder      @relation(fields: [purchaseOrderId], references: [id], onDelete: Restrict)
+  items             GoodsReceiptItem[]
+
+  @@index([receivedAt])
+  @@map("goods_receipts")
+}
+
+model GoodsReceiptItem {
+  id                  String       @id @default(cuid())
+  goodsReceiptId      String       @map("goods_receipt_id")
+  purchaseOrderItemId String       @map("purchase_order_item_id")
+  materialId          String?      @map("material_id")
+  receivedQty         Decimal      @map("received_qty") @db.Decimal(14, 3)
+  unitPrice           Decimal      @map("unit_price") @db.Decimal(14, 2) // net of line discount
+  amount              Decimal      @db.Decimal(14, 2)
+  stockTxId           String?      @map("stock_tx_id")
+  goodsReceipt        GoodsReceipt @relation(fields: [goodsReceiptId], references: [id], onDelete: Restrict)
+  material            Material?    @relation(fields: [materialId], references: [id], onDelete: Restrict)
+
+  @@map("goods_receipt_items")
+}
+
+// ───────────────────────────── Cross-cutting ─────────────────────────────
+
+enum NotificationType {
+  EQUIPMENT_EXPIRED
+  LOW_STOCK
+  OUT_OF_STOCK
+  REQUISITION_PENDING_APPROVAL
+  REQUISITION_PENDING_ISSUE
+  PO_PENDING_RECEIPT
+  LOAN_DUE_SOON
+  LOAN_OVERDUE
+  MAINTENANCE_OPEN
+  MAINTENANCE_WAITING_PARTS
+  STOCKTAKE_PENDING_REVIEW
+  WEEKLY_SUMMARY
+  BACKUP_OVERDUE
+  VEHICLE_DOC_DUE
+  VEHICLE_SERVICE_DUE
+  EQUIPMENT_PM_DUE
+  EQUIPMENT_WARRANTY_DUE
+}
+
+model Notification {
+  id          String           @id @default(cuid())
+  type        NotificationType
+  // Dedupe key: one live notification per (type, source record, recipient) — see SRS 14.3.
+  dedupeKey   String           @map("dedupe_key")
+  recipientId String           @map("recipient_id")
+  title       String
+  body        String?
+  refModule   String           @map("ref_module")
+  refId       String           @map("ref_id")
+  link        String
+  occurredAt  DateTime         @map("occurred_at") @db.Timestamptz
+  readAt      DateTime?        @map("read_at") @db.Timestamptz
+  resolvedAt  DateTime?        @map("resolved_at") @db.Timestamptz
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz
+
+  @@unique([dedupeKey, recipientId])
+  @@index([recipientId, readAt])
+  @@map("notifications")
+}
+
+// Append-only. No update/delete endpoint exists.
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String?  @map("actor_id")
+  actorName String?  @map("actor_name")
+  action    String // LOGIN, LOGOUT, CREATE, UPDATE, DELETE, CANCEL, APPROVE, REJECT, RECEIVE, ISSUE, RETURN, ADJUST, STATUS_CHANGE, PERMISSION_CHANGE, EXPORT
+  module    String
+  refId     String?  @map("ref_id")
+  refDocNo  String?  @map("ref_doc_no")
+  oldValue  Json?    @map("old_value")
+  newValue  Json?    @map("new_value")
+  note      String?
+  ip        String?
+  userAgent String?  @map("user_agent")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([module, refId])
+  @@index([createdAt])
+  @@index([actorId])
+  @@map("audit_logs")
+}
+
+// Generic status history for every document type (SRS 4.7, 5.3, 11.6).
+model StatusHistory {
+  id         String   @id @default(cuid())
+  module     String
+  refId      String   @map("ref_id")
+  fromStatus String?  @map("from_status")
+  toStatus   String   @map("to_status")
+  actorId    String?  @map("actor_id")
+  note       String?
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([module, refId, createdAt])
+  @@map("status_histories")
+}
+
+model Attachment {
+  id          String   @id @default(cuid())
+  module      String
+  refId       String?  @map("ref_id")
+  kind        String // image | document | before | after
+  fileName    String   @map("file_name")
+  mimeType    String   @map("mime_type")
+  sizeBytes   Int      @map("size_bytes")
+  storageKey  String   @unique @map("storage_key")
+  sha256      String
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+  createdById String?  @map("created_by_id")
+
+  @@index([module, refId])
+  @@map("attachments")
+}
+
+model CompanySetting {
+  id                 Int      @id @default(1) // singleton row
+  name               String
+  logoId             String?  @map("logo_id")
+  /// Website name and logo (sidebar, login page, browser tab); empty = "EquipManage" and the EM mark.
+  siteName           String?  @map("site_name")
+  siteLogoId         String?  @map("site_logo_id")
+  /// Composed from the fields below on save (one line, for anything that prints the address as text).
+  address            String?
+  addressNo          String?  @map("address_no")
+  moo                String?
+  road               String?
+  subdistrict        String?
+  district           String?
+  province           String?
+  postalCode         String?  @map("postal_code")
+  phone              String?
+  contactName        String?  @map("contact_name")
+  contactPosition    String?  @map("contact_position")
+  email              String?
+  taxId              String?  @map("tax_id")
+  reportFooter       String?  @map("report_footer")
+  timezone           String   @default("Asia/Bangkok")
+  allowNegativeStock Boolean  @default(false) @map("allow_negative_stock")
+  loanDueSoonDays    Int      @default(2) @map("loan_due_soon_days")
+  /// Single-administrator mode: allow approving/inspecting documents you created yourself.
+  allowSelfApproval  Boolean  @default(false) @map("allow_self_approval")
+  /// Folder every backup file is also copied to (another drive, OneDrive, network share). Empty = no copy.
+  backupCopyDir      String?  @map("backup_copy_dir")
+  /// Period close (v1.35): last day of the latest closed month; entries dated on or before it are locked.
+  closedThrough      DateTime? @map("closed_through") @db.Date
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  updatedById        String?  @map("updated_by_id")
+
+  @@map("company_settings")
+}
+
+// Atomic per-type, per-year counter. Pattern tokens: {PREFIX} {YYYY} {YY} {MM} {SEQ:n}
+model DocumentSequence {
+  docType    String @map("doc_type")
+  year       Int
+  prefix     String
+  pattern    String @default("{PREFIX}-{YYYY}-{SEQ:4}")
+  lastNumber Int    @default(0) @map("last_number")
+
+  @@id([docType, year])
+  @@map("document_sequences")
+}
+
+model IdempotencyKey {
+  key        String   @id
+  userId     String   @map("user_id")
+  route      String
+  statusCode Int      @map("status_code")
+  response   Json
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("idempotency_keys")
+}
+
+model BackupJob {
+  id         String    @id @default(cuid())
+  kind       String // BACKUP | RESTORE | IMPORT
+  status     String // RUNNING | SUCCEEDED | FAILED
+  fileName   String?   @map("file_name")
+  detail     Json?
+  startedAt  DateTime  @default(now()) @map("started_at") @db.Timestamptz
+  finishedAt DateTime? @map("finished_at") @db.Timestamptz
+  actorId    String    @map("actor_id")
+
+  @@map("backup_jobs")
+}
+
+// ---------- Vehicles (ทะเบียนรถยนต์, เบิกรถ, น้ำมัน) ----------
+
+model Vehicle {
+  id           String        @id @default(cuid())
+  plateNo      String        @unique @map("plate_no")
+  province     String?
+  brand        String?
+  model        String?
+  color        String?
+  vehicleType  String?       @map("vehicle_type")
+  fuelType     String?       @map("fuel_type")
+  year         Int?
+  departmentId String?       @map("department_id")
+  department   Department?   @relation(fields: [departmentId], references: [id])
+  note         String?
+  isActive     Boolean       @default(true) @map("is_active")
+  /// Depreciation inputs (lib/vehicle-depreciation.ts); all empty until someone fills them in.
+  purchasePrice   Decimal?  @map("purchase_price") @db.Decimal(14, 2)
+  inServiceAt     DateTime? @map("in_service_at") @db.Date
+  usefulLifeYears Int?      @map("useful_life_years")
+  salvageValue    Decimal?  @map("salvage_value") @db.Decimal(14, 2)
+  disposedAt      DateTime? @map("disposed_at") @db.Date
+  /// Reminders (lib/vehicle-reminders.ts): document expiry dates and the next service by mileage and/or date.
+  taxDueAt        DateTime? @map("tax_due_at") @db.Date
+  actDueAt        DateTime? @map("act_due_at") @db.Date
+  insuranceDueAt  DateTime? @map("insurance_due_at") @db.Date
+  insurer         String?
+  serviceEveryKm  Int?      @map("service_every_km")
+  nextServiceKm   Int?      @map("next_service_km")
+  nextServiceAt   DateTime? @map("next_service_at") @db.Date
+  lastServiceAt   DateTime? @map("last_service_at") @db.Date
+  lastServiceKm   Int?      @map("last_service_km")
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz
+  createdById  String?       @map("created_by_id")
+  updatedById  String?       @map("updated_by_id")
+  trips        VehicleTrip[]
+  fuels        FuelRecord[]
+  repairs      MaintenanceOrder[]
+
+  @@map("vehicles")
+}
+
+enum VehicleTripStatus {
+  OUT
+  RETURNED
+  CANCELLED
+}
+
+/// One use of a company vehicle (ใบเบิกรถ): who drives, why, mileage, and the cash advance (สำรองจ่าย) for the trip.
+model VehicleTrip {
+  id               String            @id @default(cuid())
+  docNo            String            @unique @map("doc_no")
+  vehicleId        String            @map("vehicle_id")
+  vehicle          Vehicle           @relation(fields: [vehicleId], references: [id])
+  requesterId      String            @map("requester_id")
+  driverName       String            @map("driver_name")
+  purpose          String
+  destination      String?
+  departAt         DateTime          @map("depart_at") @db.Timestamptz
+  expectedReturnAt DateTime?         @map("expected_return_at") @db.Timestamptz
+  returnedAt       DateTime?         @map("returned_at") @db.Timestamptz
+  startMileage     Int?              @map("start_mileage")
+  endMileage       Int?              @map("end_mileage")
+  advanceAmount    Decimal           @default(0) @map("advance_amount") @db.Decimal(14, 2)
+  advanceUsed      Decimal?          @map("advance_used") @db.Decimal(14, 2)
+  status           VehicleTripStatus @default(OUT)
+  note             String?
+  cancelReason     String?           @map("cancel_reason")
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime          @updatedAt @map("updated_at") @db.Timestamptz
+  /// The job (งาน) this trip was for; its fuel bills count in the job cost.
+  jobId            String?           @map("job_id")
+  job              Job?              @relation(fields: [jobId], references: [id], onDelete: Restrict)
+  fuels            FuelRecord[]
+
+  @@index([vehicleId, departAt])
+  @@index([jobId])
+  @@map("vehicle_trips")
+}
+
+/// A fuel bill (ใบเสร็จน้ำมัน) — counted in monthly expenses as a consumable cost (ค่าสิ้นเปลือง).
+model FuelRecord {
+  id          String       @id @default(cuid())
+  vehicleId   String       @map("vehicle_id")
+  vehicle     Vehicle      @relation(fields: [vehicleId], references: [id])
+  tripId      String?      @map("trip_id")
+  trip        VehicleTrip? @relation(fields: [tripId], references: [id])
+  filledAt    DateTime     @map("filled_at") @db.Timestamptz
+  billNo      String?      @map("bill_no")
+  liters      Decimal      @db.Decimal(12, 3)
+  amount      Decimal      @db.Decimal(14, 2)
+  station     String?
+  mileage     Int?
+  note        String?
+  createdById String       @map("created_by_id")
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([filledAt])
+  @@index([vehicleId])
+  @@map("fuel_records")
+}
+
+/// Requisition template (ชุดเบิกประจำ): materials and quantities added to a requisition in one click.
+/// Private to its owner unless shared; shared ones are managed by approvers.
+model RequisitionTemplate {
+  id        String                    @id @default(cuid())
+  name      String
+  ownerId   String                    @map("owner_id")
+  owner     User                      @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  shared    Boolean                   @default(false)
+  createdAt DateTime                  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime                  @updatedAt @map("updated_at") @db.Timestamptz
+  items     RequisitionTemplateItem[]
+
+  @@index([ownerId])
+  @@map("requisition_templates")
+}
+
+model RequisitionTemplateItem {
+  id         String              @id @default(cuid())
+  templateId String              @map("template_id")
+  template   RequisitionTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  materialId String              @map("material_id")
+  material   Material            @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  qty        Decimal             @db.Decimal(14, 3)
+  sort       Int                 @default(0)
+
+  @@index([templateId])
+  @@map("requisition_template_items")
+}

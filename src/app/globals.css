@@ -1,0 +1,1533 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* "Premium Industrial Command Center" — White + Orange. RGB triplets so Tailwind opacity modifiers work.
+     Fills use the bright step; *-ink steps are for text and small icons on white so they stay readable. */
+  --bg: 238 242 250;         /* #EEF2FA page background (cool blue-grey) */
+  --panel: 255 255 255;      /* #FFFFFF sidebar, header, cards, dialogs, menus */
+  --surface: 246 248 253;    /* #F6F8FD table heads, section fills */
+  --surface-2: 236 241 250;  /* #ECF1FA hover on surface */
+  --line: 221 228 241;       /* #DDE4F1 borders and dividers */
+  --line-strong: 198 208 226;/* #C6D0E2 inputs, secondary buttons */
+  --fg: 20 31 58;            /* #141F3A navy main text */
+  --muted: 88 102 132;       /* #586684 secondary text (5.6:1 on white) */
+  --brand: 37 99 235;        /* #2563EB primary buttons, active menu, icons */
+  --brand-hover: 29 78 216;  /* #1D4ED8 */
+  --brand-soft: 239 245 255; /* #EFF5FF active menu, row hover */
+  --brand-tint: 219 232 254; /* #DBE8FE icon tiles, chips */
+  --brand-ink: 29 70 190;    /* #1D46BE blue text/links on white (7.6:1) */
+  --on-brand: 255 255 255;
+  --success: 22 163 74;      /* #16A34A */
+  --success-ink: 21 128 61;  /* #15803D */
+  --warning: 245 158 11;     /* #F59E0B */
+  --warning-ink: 180 83 9;   /* #B45309 */
+  --danger: 220 38 38;       /* #DC2626 */
+  --info: 8 145 178;         /* #0891B2 cyan (distinct from the blue brand) */
+  /* Chart series — validated categorical order (dataviz validator: CVD ΔE ≥ 23, normal ΔE ≥ 24 on white). */
+  --series-1: 249 115 22;    /* #F97316 orange */
+  --series-2: 42 120 214;    /* #2A78D6 blue */
+  --series-3: 27 175 122;    /* #1BAF7A aqua */
+  --series-4: 98 80 214;     /* #6250D6 violet (4-slot order validated: CVD ΔE ≥ 23) */
+  --idle: 148 163 184;       /* #94A3B8 neutral segment (in use / not a problem) */
+  color-scheme: light;
+}
+
+/* The page colour lives on <html> only, so the app backdrop (fixed, behind everything) can show through <body>. */
+html {
+  background: rgb(var(--bg));
+}
+html,
+body {
+  color: rgb(var(--fg));
+}
+
+body {
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Aligned digits where numbers stack in columns; big standalone figures keep proportional digits. */
+table,
+input,
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+::selection {
+  background: rgb(var(--brand) / 0.18);
+}
+
+:focus-visible {
+  outline: 2px solid rgb(var(--brand));
+  outline-offset: 2px;
+}
+
+input[type="checkbox"],
+input[type="radio"],
+input[type="range"] {
+  accent-color: rgb(var(--brand));
+}
+
+/* Native file pickers get the secondary-button look. */
+input[type="file"]::file-selector-button {
+  margin-right: 0.75rem;
+  border: 1px solid rgb(var(--line-strong));
+  border-radius: 6px;
+  background: rgb(var(--panel));
+  padding: 0.3rem 0.75rem;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: rgb(var(--fg));
+  cursor: pointer;
+  transition: background-color 150ms, border-color 150ms;
+}
+input[type="file"]::file-selector-button:hover {
+  border-color: rgb(var(--brand) / 0.45);
+  background: rgb(var(--brand-soft));
+}
+
+/* Thin, quiet scrollbars for the sidebar, tables and dialogs. */
+.scroll-thin {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--line-strong)) transparent;
+}
+
+@layer components {
+  .input {
+    @apply w-full rounded border border-line bg-panel px-3 py-2 text-sm text-fg placeholder:text-muted/80
+      transition-[border-color,box-shadow,background-color] duration-150 hover:border-line-strong
+      focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:cursor-not-allowed disabled:bg-surface disabled:opacity-70;
+  }
+  .input[aria-invalid="true"] {
+    @apply border-danger/70 focus:border-danger focus:ring-danger/15;
+  }
+  /* One chevron for every select, so dropdowns look the same on every PC. */
+  select.input:not([multiple]) {
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364748B' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.6rem center;
+    background-size: 16px 16px;
+    padding-right: 2.1rem;
+  }
+  .card {
+    @apply rounded-lg border border-line bg-panel shadow-card;
+  }
+  /* Cards that open something: lift a little on hover. */
+  .card-interactive {
+    @apply transition-[transform,box-shadow,border-color] duration-200 ease-out hover:-translate-y-0.5 hover:border-brand/40 hover:shadow-lift;
+  }
+  .num {
+    @apply tabular-nums text-right;
+  }
+  .kbd {
+    @apply inline-flex h-5 min-w-5 items-center justify-center rounded border border-line-strong bg-panel px-1 font-mono text-[11px] font-medium leading-none text-muted;
+    box-shadow: 0 1px 0 rgb(var(--line-strong));
+  }
+  /* Small technical label above titles (mono, tracked). */
+  .eyebrow {
+    @apply font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-brand;
+  }
+}
+
+/* Orange/amber/green text uses the darker "ink" step so it stays readable on white; fills keep the bright step. */
+.text-brand,
+.hover\:text-brand:hover,
+.group:hover .group-hover\:text-brand {
+  color: rgb(var(--brand-ink));
+}
+.text-warning {
+  color: rgb(var(--warning-ink));
+}
+.text-success {
+  color: rgb(var(--success-ink));
+}
+
+/* Form sections: a section <legend> (text-base) reads as a titled band with an orange marker. */
+fieldset > legend.text-base {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding-bottom: 0.625rem;
+  border-bottom: 1px solid rgb(var(--line));
+  font-size: 15px;
+  color: rgb(var(--fg));
+}
+fieldset > legend.text-base::before {
+  content: "";
+  flex: none;
+  width: 4px;
+  height: 1rem;
+  border-radius: 2px;
+  background: rgb(var(--brand));
+}
+
+/* Blueprint grid: faint engineering paper, fading out toward the content. */
+.bg-blueprint {
+  background-image:
+    linear-gradient(rgb(var(--line) / 0.75) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(var(--line) / 0.75) 1px, transparent 1px);
+  background-size: 24px 24px;
+  -webkit-mask-image: linear-gradient(to left, #000 0%, transparent 85%);
+  mask-image: linear-gradient(to left, #000 0%, transparent 85%);
+}
+
+/* Precision corner marks (like a viewfinder) on icon tiles. */
+.tick-corners {
+  position: relative;
+}
+.tick-corners::before,
+.tick-corners::after {
+  content: "";
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  pointer-events: none;
+}
+.tick-corners::before {
+  top: -1px;
+  left: -1px;
+  border-top: 2px solid rgb(var(--brand));
+  border-left: 2px solid rgb(var(--brand));
+  border-top-left-radius: 7px;
+}
+.tick-corners::after {
+  bottom: -1px;
+  right: -1px;
+  border-bottom: 2px solid rgb(var(--brand));
+  border-right: 2px solid rgb(var(--brand));
+  border-bottom-right-radius: 7px;
+}
+
+/* Table rows: an orange rail marks the row under the pointer. */
+.dt-row > td:first-child {
+  transition: box-shadow 150ms ease-out;
+}
+.dt-row:hover > td:first-child {
+  box-shadow: inset 3px 0 0 rgb(var(--brand));
+}
+/* Pinned action column (tablet and up; on phones it would cover the data): opaque so scrolled cells pass
+   underneath, with a hairline on its left edge. */
+@media (min-width: 768px) {
+  .dt-sticky {
+    background: rgb(var(--panel));
+    box-shadow: inset 1px 0 0 rgb(var(--line)), -10px 0 12px -12px rgb(15 23 42 / 0.25);
+    transition: background-color 150ms ease-out;
+  }
+  thead .dt-sticky {
+    background: rgb(var(--surface));
+  }
+  .dt-row:hover > td.dt-sticky {
+    background: rgb(255 250 244); /* brand-soft at 60% over white, made opaque */
+  }
+}
+
+/* ── Motion: short (150–250ms), only in response to something, all disabled by prefers-reduced-motion. ── */
+
+/* Page content settles in once when a page opens. */
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.animate-enter {
+  animation: fade-up 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* Dialogs: fade + slight scale in, backdrop fades. */
+dialog[open] {
+  animation: dialog-in 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+dialog[open]::backdrop {
+  animation: backdrop-in 200ms ease-out;
+}
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+}
+@keyframes backdrop-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+.animate-pop {
+  animation: pop-in 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  transform-origin: top right;
+}
+
+/* Toasts slide in from the right; a thin bar shows the time left. */
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateX(16px) scale(0.98);
+  }
+}
+.animate-toast {
+  animation: toast-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes toast-timer {
+  to {
+    transform: scaleX(0);
+  }
+}
+.toast-timer {
+  transform-origin: left center;
+  animation-name: toast-timer;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+/* New unread count pops once. */
+@keyframes badge-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  70% {
+    transform: scale(1.12);
+  }
+}
+.animate-badge {
+  animation: badge-pop 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* Charts draw in once: columns grow from the baseline, bars from the left, lines trace. */
+@keyframes grow-y {
+  from {
+    transform: scaleY(0);
+  }
+}
+.anim-grow-y {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: grow-y 480ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+.anim-grow-x {
+  transform-origin: 0 50%;
+  animation: grow-x 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes draw-line {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+.anim-draw {
+  stroke-dasharray: 1;
+  animation: draw-line 700ms ease-out both;
+}
+
+/* Loading placeholders. */
+@keyframes shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  border-radius: 6px;
+  background: rgb(var(--surface-2));
+}
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.7), transparent);
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+
+/* Icon micro-interactions: only on hover/focus of the control that holds the icon. */
+[data-icon] {
+  transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.group:hover [data-icon],
+.group:focus-visible [data-icon] {
+  transform: translateY(-1px);
+}
+.group:hover [data-icon="settings"],
+.group:hover [data-icon="maintenance"] {
+  transform: rotate(60deg);
+}
+.group:hover [data-icon="equipment"] {
+  transform: rotate(-12deg);
+}
+.group:hover [data-icon="purchase"],
+.group:hover [data-icon="vehicle"],
+.group:hover [data-icon="loan"],
+.group:hover [data-icon="arrowRight"],
+.group:hover [data-icon="chevronRight"] {
+  transform: translateX(2px);
+}
+.group:hover [data-icon="report"],
+.group:hover [data-icon="dashboard"],
+.group:hover [data-icon="search"] {
+  transform: scale(1.12);
+}
+.group:hover [data-icon="plus"] {
+  transform: rotate(90deg);
+}
+.group:hover [data-icon="back"] {
+  transform: translateX(-2px);
+}
+.group:hover [data-icon="eye"] {
+  transform: scale(1.12);
+}
+.group:hover [data-icon="edit"] {
+  transform: rotate(-12deg);
+}
+.group:hover [data-icon="printer"],
+.group:hover [data-icon="download"] {
+  transform: translateY(1px);
+}
+.bell-ring [data-icon="bell"] {
+  animation: bell-ring 900ms ease-in-out 1;
+  transform-origin: 50% 10%;
+}
+@keyframes bell-ring {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  15% {
+    transform: rotate(14deg);
+  }
+  30% {
+    transform: rotate(-12deg);
+  }
+  45% {
+    transform: rotate(8deg);
+  }
+  60% {
+    transform: rotate(-5deg);
+  }
+  75% {
+    transform: rotate(2deg);
+  }
+}
+
+/* Kinetic headline: each part rises out of a clip in turn. */
+@keyframes word-rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.45em);
+    filter: blur(3px);
+  }
+}
+.kinetic-word {
+  display: inline-block;
+  /* backwards: hold the start state only during the delay, so a hover tilt can use transform afterwards. */
+  animation: word-rise 560ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+/* The same rise for blocks that keep their own layout (flex cards). */
+.rise-in {
+  animation: word-rise 560ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+/* Orange underline that sweeps in under a highlighted word. */
+.kinetic-mark {
+  background-image: linear-gradient(rgb(var(--brand) / 0.22), rgb(var(--brand) / 0.22));
+  background-repeat: no-repeat;
+  background-position: 0 88%;
+  background-size: 100% 0.28em;
+  animation: word-rise 560ms cubic-bezier(0.2, 0.8, 0.2, 1) both, mark-sweep 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: inherit;
+}
+@keyframes mark-sweep {
+  0%,
+  40% {
+    background-size: 0% 0.28em;
+  }
+}
+
+/* Bento grid: tiles settle in one after another (delay set per tile with --i). */
+.bento > * {
+  animation: fade-up 420ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  animation-delay: calc(var(--i, 0) * 55ms);
+}
+
+/* Scroll reveal (guide): set only on blocks that start below the fold. */
+.reveal-hidden {
+  opacity: 0;
+  transform: translateY(18px);
+}
+.reveal-shown {
+  opacity: 1;
+  transform: none;
+  transition: opacity 520ms cubic-bezier(0.2, 0.8, 0.2, 1), transform 520ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* Parallax layers glide toward the pointer position instead of jumping. */
+[data-depth] {
+  transition: transform 450ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  will-change: transform;
+}
+@keyframes float-slow {
+  50% {
+    transform: translate3d(0, -10px, 0);
+  }
+}
+.float-slow {
+  animation: float-slow 7s ease-in-out 3;
+}
+
+/* Glass: frosted panel over the soft orange glow (login card, scrolled header). */
+.glass {
+  background: rgb(255 255 255 / 0.72);
+  border-color: rgb(255 255 255 / 0.8);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.9) inset, 0 24px 48px -24px rgb(15 23 42 / 0.25), 0 2px 8px -2px rgb(15 23 42 / 0.06);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass {
+    background: rgb(var(--panel));
+  }
+}
+
+/* Micro-interactions */
+/* Toast success: the tick draws itself. */
+.toast-check [data-icon="check"] path,
+.toast-check [data-icon="check"] polyline {
+  stroke-dasharray: 30;
+  animation: tick-draw 420ms 120ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes tick-draw {
+  from {
+    stroke-dashoffset: 30;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+/* Table rows settle in one after another the first time a list shows (first 12 rows only). */
+.dt-row {
+  animation: fade-up 300ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.dt-row:nth-child(2) { animation-delay: 25ms; }
+.dt-row:nth-child(3) { animation-delay: 50ms; }
+.dt-row:nth-child(4) { animation-delay: 75ms; }
+.dt-row:nth-child(5) { animation-delay: 100ms; }
+.dt-row:nth-child(6) { animation-delay: 125ms; }
+.dt-row:nth-child(7) { animation-delay: 150ms; }
+.dt-row:nth-child(8) { animation-delay: 175ms; }
+.dt-row:nth-child(9) { animation-delay: 200ms; }
+.dt-row:nth-child(10) { animation-delay: 225ms; }
+.dt-row:nth-child(11) { animation-delay: 250ms; }
+.dt-row:nth-child(n + 12) { animation-delay: 275ms; }
+/* Checkboxes and radios pop when ticked. */
+input[type="checkbox"]:checked,
+input[type="radio"]:checked {
+  animation: check-pop 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes check-pop {
+  50% {
+    transform: scale(1.18);
+  }
+}
+/* Figure tiles: the icon tile tilts and the figure nudges up on hover. */
+.card-interactive .stat-tile {
+  transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.card-interactive:hover .stat-tile {
+  transform: rotate(-6deg) scale(1.06);
+}
+.card-interactive .stat-value {
+  transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1), color 150ms;
+}
+.card-interactive:hover .stat-value {
+  transform: translateY(-2px);
+}
+/* Text links that read "ดู…": the arrow already slides; the underline grows from the left. */
+.link-sweep {
+  background-image: linear-gradient(currentColor, currentColor);
+  background-repeat: no-repeat;
+  background-position: 0 100%;
+  background-size: 0% 1px;
+  transition: background-size 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.link-sweep:hover,
+.link-sweep:focus-visible {
+  background-size: 100% 1px;
+  text-decoration: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal-hidden {
+    opacity: 1;
+    transform: none;
+  }
+  [data-depth],
+  .float-slow {
+    transform: none !important;
+    animation: none !important;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+  [data-icon] {
+    transform: none !important;
+  }
+}
+
+/* Clickable table rows: a stretched link covers the row; real links/buttons inside stay clickable above it. */
+tr[data-row-link] {
+  position: relative;
+  cursor: pointer;
+}
+tr[data-row-link] td a:not([data-row-anchor]),
+tr[data-row-link] td button,
+tr[data-row-link] td select,
+tr[data-row-link] td input {
+  position: relative;
+  z-index: 1;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 13mm 12mm 15mm;
+  }
+  html,
+  body {
+    background: #fff !important;
+    color: #000 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .no-print,
+  .bg-blueprint {
+    display: none !important;
+  }
+  .tick-corners::before,
+  .tick-corners::after {
+    display: none;
+  }
+  .card {
+    box-shadow: none !important;
+  }
+  .animate-enter,
+  .bento > *,
+  .dt-row,
+  .kinetic-word,
+  .kinetic-mark {
+    animation: none !important;
+  }
+  .reveal-hidden {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  .glass {
+    background: #fff !important;
+    backdrop-filter: none !important;
+  }
+  main {
+    padding: 0 !important;
+    max-width: none !important;
+  }
+}
+
+/* Printouts (v1.52): soft zebra rows, header rows repeat on every page, rows never split across pages. */
+.print-sheet table.print-table > tbody > tr:nth-child(even) > td { background: #f5f7fa; }
+.print-sheet thead { display: table-header-group; }
+.print-sheet tfoot { display: table-row-group; }
+.print-sheet tr { break-inside: avoid; }
+.print-sheet h2, .print-sheet h3 { break-after: avoid; }
+
+/* Scrolled header: translucent white with a blur (falls back to solid white where blur is unsupported). */
+.header-glass {
+  background: rgb(var(--panel) / 0.88);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .header-glass {
+    background: rgb(var(--panel));
+  }
+}
+
+/* ── Dashboard + login effects (fx). Other pages do not use these classes. ── */
+
+/* Premium icon tiles: gradient, glossy top edge, coloured glow, light sweep on hover. */
+.icon-tile {
+  color: #fff;
+  background: linear-gradient(145deg, var(--t1), var(--t2));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.45), inset 0 -2px 4px rgb(0 0 0 / 0.12), 0 6px 14px -6px var(--tg);
+  transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 260ms;
+}
+.icon-tile::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 52% 0;
+  border-radius: inherit;
+  background: linear-gradient(rgb(255 255 255 / 0.32), rgb(255 255 255 / 0));
+  pointer-events: none;
+}
+.icon-tile-brand { --t1: #60a5fa; --t2: #1d4ed8; --tg: rgb(29 78 216 / 0.5); }
+.icon-tile-info { --t1: #60a5fa; --t2: #2563eb; --tg: rgb(37 99 235 / 0.5); }
+.icon-tile-success { --t1: #4ade80; --t2: #16a34a; --tg: rgb(22 163 74 / 0.5); }
+.icon-tile-warning { --t1: #fbbf24; --t2: #d97706; --tg: rgb(217 119 6 / 0.5); }
+.icon-tile-danger { --t1: #f87171; --t2: #dc2626; --tg: rgb(220 38 38 / 0.5); }
+.icon-tile-steel { --t1: #94a3b8; --t2: #475569; --tg: rgb(71 85 105 / 0.45); }
+.icon-tile-sheen {
+  position: absolute;
+  inset: -40%;
+  background: linear-gradient(115deg, transparent 40%, rgb(255 255 255 / 0.55) 50%, transparent 60%);
+  transform: translateX(-70%);
+  pointer-events: none;
+}
+.group:hover .icon-tile {
+  transform: translateY(-2px) rotate(-4deg) scale(1.06);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5), inset 0 -2px 4px rgb(0 0 0 / 0.12), 0 12px 22px -8px var(--tg);
+}
+.group:hover .icon-tile-sheen {
+  transform: translateX(70%);
+  transition: transform 700ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* Spotlight that follows the pointer (position set by PointerFx), plus a glowing edge. */
+.spot {
+  position: relative;
+  isolation: isolate;
+}
+.spot::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 0%), rgb(var(--brand) / 0.1), transparent 45%);
+  opacity: 0;
+  transition: opacity 250ms;
+  pointer-events: none;
+}
+.spot::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 0%), rgb(var(--brand) / 0.65), transparent 60%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: 0;
+  transition: opacity 250ms;
+  pointer-events: none;
+}
+.spot:hover::before,
+.spot:hover::after {
+  opacity: 1;
+}
+.tilt {
+  transition: transform 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+/* Kinetic type: rolling words, rolling clock digits, a slowly moving gradient fill. */
+.word-cycle {
+  transition: transform 520ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 520ms, filter 520ms;
+}
+.word-in {
+  transform: none;
+  opacity: 1;
+}
+.word-out {
+  transform: translateY(70%) rotateX(-60deg);
+  opacity: 0;
+  filter: blur(4px);
+}
+@keyframes digit-roll {
+  from {
+    transform: translateY(-55%);
+    opacity: 0;
+  }
+}
+.digit-roll {
+  animation: digit-roll 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.text-gradient-anim {
+  background: linear-gradient(100deg, #1d46be 0%, #2563eb 30%, #7dd3fc 50%, #2563eb 70%, #1d46be 100%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: gradient-pan 6s ease-in-out 3 alternate;
+}
+@keyframes gradient-pan {
+  to {
+    background-position: 100% 0;
+  }
+}
+
+/* Scrollytelling chapters: below-the-fold chapters wait dim and low, then rise in; their charts start drawing only then. */
+.chapter {
+  opacity: 0;
+  transform: translateY(36px) scale(0.985);
+  filter: blur(2px);
+}
+.chapter.chapter-in {
+  opacity: 1;
+  transform: none;
+  filter: none;
+  transition: opacity 700ms cubic-bezier(0.2, 0.8, 0.2, 1), transform 700ms cubic-bezier(0.2, 0.8, 0.2, 1), filter 700ms;
+}
+.chapter:not(.chapter-in) :is(.anim-grow-y, .anim-grow-x, .anim-draw, .dt-row) {
+  animation-play-state: paused;
+}
+.glass-rail {
+  background: rgb(255 255 255 / 0.7);
+  border: 1px solid rgb(255 255 255 / 0.85);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 10px 30px -14px rgb(15 23 42 / 0.3);
+}
+
+/* Login: animated gradient border around the glass card, shine sweep on the main button, floating module chips. */
+.border-glow {
+  position: relative;
+}
+.border-glow::before {
+  content: "";
+  position: absolute;
+  inset: -1.5px;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: conic-gradient(from var(--ang, 0deg), rgb(37 99 235 / 0.9), rgb(125 211 252 / 0.15), rgb(255 255 255 / 0.1), rgb(249 115 22 / 0.9));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: spin-border 6s linear 3;
+  pointer-events: none;
+}
+@property --ang {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+@keyframes spin-border {
+  to {
+    --ang: 360deg;
+  }
+}
+.btn-shine {
+  position: relative;
+  overflow: hidden;
+}
+.btn-shine::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 35%, rgb(255 255 255 / 0.45) 50%, transparent 65%);
+  transform: translateX(-120%);
+  animation: btn-shine 3.6s ease-in-out 1.2s 3;
+  pointer-events: none;
+}
+@keyframes btn-shine {
+  0%,
+  60% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(120%);
+  }
+}
+@keyframes chip-float {
+  50% {
+    transform: translateY(-8px);
+  }
+}
+.chip-float {
+  animation: chip-float 5s ease-in-out 3;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chapter {
+    opacity: 1 !important;
+    transform: none !important;
+    filter: none !important;
+  }
+  .tilt {
+    transform: none !important;
+  }
+  .text-gradient-anim,
+  .rise-in,
+  .border-glow::before,
+  .btn-shine::after,
+  .chip-float {
+    animation: none !important;
+  }
+  .word-out {
+    display: none;
+  }
+}
+@media print {
+  .chapter {
+    opacity: 1 !important;
+    transform: none !important;
+    filter: none !important;
+  }
+  .spot::before,
+  .spot::after {
+    display: none;
+  }
+}
+
+/* Dashboard billboard tiles: each tile rolls over slowly to show its other face (FlipTile). */
+.flip-tile {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  perspective: 1600px;
+}
+.flip-inner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  transform-style: preserve-3d;
+  transition: transform 1400ms cubic-bezier(0.65, 0, 0.35, 1);
+}
+.flip-inner[data-flipped="true"] {
+  transform: rotateX(-180deg);
+}
+.flip-face {
+  min-width: 0;
+  grid-area: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+}
+.flip-face > * {
+  flex: 1;
+}
+.flip-back {
+  transform: rotateX(180deg);
+}
+/* A glint runs across a face as it comes round. */
+.flip-face::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 8px;
+  background: linear-gradient(180deg, transparent 30%, rgb(255 255 255 / 0.55) 50%, transparent 70%);
+  opacity: 0;
+  pointer-events: none;
+}
+.flip-face {
+  position: relative;
+}
+.flip-inner[data-flipped="true"] .flip-back::after,
+.flip-inner[data-flipped="false"] .flip-face:not(.flip-back)::after {
+  animation: flip-glint 1400ms ease-out;
+}
+@keyframes flip-glint {
+  40% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .flip-inner {
+    transition: none;
+  }
+}
+@media print {
+  .flip-inner {
+    transform: none !important;
+  }
+  .flip-back {
+    display: none !important;
+  }
+}
+
+/* Sidebar 3D: the WebGL slab behind the current/pointed item (NavSlab) and extruded icons (Icon3D). */
+.nav-slab {
+  z-index: 0;
+  transition: opacity 200ms;
+  will-change: transform;
+}
+.nav-slab.nav-slab-glide {
+  transition: transform 560ms cubic-bezier(0.34, 1.3, 0.64, 1), opacity 200ms;
+}
+/* With the slab drawn, items drop their flat fills so the slab shows through; text stays where it is. */
+nav[data-slab="on"] a.group,
+nav[data-slab="on"] a.group:hover {
+  background-color: transparent;
+}
+nav[data-slab="on"] a[aria-current="page"] .icon-3d-stage {
+  background-color: transparent;
+  box-shadow: none;
+}
+/* The current item is a solid orange bar above the slab, so its white label always reads. */
+nav[data-slab="on"] a.group[aria-current="page"],
+nav[data-slab="on"] a.group[aria-current="page"]:hover {
+  background-color: rgb(var(--brand));
+}
+.icon-3d-stage {
+  perspective: 140px;
+}
+.icon-3d {
+  display: grid;
+  transform-style: preserve-3d;
+  transform: rotateY(-14deg) rotateX(8deg);
+  transition: transform 480ms cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+.icon-3d > * {
+  grid-area: 1 / 1;
+  display: flex;
+}
+.icon-3d-layer {
+  transform: translateZ(calc(var(--z) * -1.15px));
+  color: rgb(100 116 139 / 0.5);
+}
+.icon-3d [data-icon] {
+  transform: none !important;
+}
+.group:hover .icon-3d {
+  transform: rotateY(-34deg) rotateX(16deg) translateZ(3px);
+}
+.group:hover .icon-3d-layer,
+a[aria-current="page"] .icon-3d-layer {
+  color: rgb(var(--brand-ink) / 0.7);
+}
+a[aria-current="page"] .icon-3d {
+  animation: icon-sway 5.5s ease-in-out 3;
+}
+.group:hover .icon-3d {
+  animation: none;
+}
+@keyframes icon-sway {
+  0%,
+  100% {
+    transform: rotateY(-24deg) rotateX(10deg);
+  }
+  50% {
+    transform: rotateY(24deg) rotateX(-6deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .icon-3d,
+  a[aria-current="page"] .icon-3d {
+    animation: none !important;
+    transform: rotateY(-14deg) rotateX(8deg) !important;
+  }
+}
+
+/* ── App-wide effects (all pages except the dashboard, which has its own) ── */
+
+/* Frosted glass panels (filters, side cards, tab bars) over the light-orb backdrop. */
+.glass-card {
+  background: rgb(255 255 255 / 0.66);
+  border-color: rgb(255 255 255 / 0.85);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  backdrop-filter: blur(16px) saturate(1.4);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.9) inset, 0 12px 30px -18px rgb(15 23 42 / 0.25), 0 1px 2px rgb(15 23 42 / 0.04);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass-card {
+    background: rgb(var(--panel));
+  }
+}
+
+/* Backdrop: blurred light orbs that breathe slowly, and a faint grid fading downward. */
+.page-orb {
+  position: absolute;
+  display: block;
+  border-radius: 9999px;
+  filter: blur(70px);
+  animation: orb-breathe 14s ease-in-out 3;
+}
+@keyframes orb-breathe {
+  50% {
+    transform: translate3d(24px, -18px, 0) scale(1.08);
+  }
+}
+.page-grid {
+  background-image: linear-gradient(rgb(var(--line) / 0.55) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--line) / 0.55) 1px, transparent 1px);
+  background-size: 32px 32px;
+  -webkit-mask-image: radial-gradient(ellipse at 70% 0%, #000 0%, transparent 60%);
+  mask-image: radial-gradient(ellipse at 70% 0%, #000 0%, transparent 60%);
+}
+
+/* Page/detail headers: the title closes in from wide spacing out of a blur, then an orange underline sweeps in. */
+.title-kinetic {
+  display: inline-block;
+  animation: title-in 820ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+@keyframes title-in {
+  from {
+    opacity: 0;
+    letter-spacing: 0.2em;
+    filter: blur(6px);
+    transform: translateY(6px);
+  }
+}
+.title-underline {
+  display: block;
+  margin-top: 7px;
+  height: 3px;
+  width: 52px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #2563eb, #7dd3fc);
+  transform-origin: left;
+  animation: underline-in 900ms 260ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+@keyframes underline-in {
+  from {
+    transform: scaleX(0);
+  }
+}
+.group:hover .title-underline {
+  width: 84px;
+  transition: width 400ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.icon-float {
+  display: inline-flex;
+  animation: icon-bob 6s ease-in-out 3;
+}
+@keyframes icon-bob {
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+/* Micro-interactions: ripple from the press point; inputs glow once as they take focus. */
+.ripple-dot {
+  position: absolute;
+  border-radius: 9999px;
+  background: currentColor;
+  opacity: 0.22;
+  transform: scale(0);
+  pointer-events: none;
+  animation: ripple 620ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+@keyframes ripple {
+  to {
+    transform: scale(1);
+    opacity: 0;
+  }
+}
+.input:focus {
+  animation: focus-glow 650ms ease-out;
+}
+@keyframes focus-glow {
+  0% {
+    box-shadow: 0 0 0 0 rgb(var(--brand) / 0.35);
+  }
+  100% {
+    box-shadow: 0 0 0 3px rgb(var(--brand) / 0.15);
+  }
+}
+
+/* Empty states: the icon floats inside a slowly turning dashed orbit. */
+.empty-orbit {
+  animation: orbit-spin 18s linear 3;
+}
+@keyframes orbit-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-orb,
+  .title-kinetic,
+  .title-underline,
+  .icon-float,
+  .empty-orbit,
+  .ripple-dot,
+  .input:focus {
+    animation: none !important;
+  }
+}
+@media print {
+  .title-kinetic,
+  .title-underline,
+  .icon-float {
+    animation: none !important;
+  }
+  .glass-card {
+    background: #fff !important;
+    backdrop-filter: none !important;
+  }
+}
+
+/* Sign-in intro (LoginIntro): a ~2.5 s title sequence before the first page. */
+.intro {
+  animation: intro-fade 260ms ease-out both;
+}
+@keyframes intro-fade {
+  from {
+    opacity: 0;
+  }
+}
+.intro-grid {
+  background-image: linear-gradient(rgb(var(--line) / 0.7) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--line) / 0.7) 1px, transparent 1px);
+  background-size: 30px 30px;
+  -webkit-mask-image: radial-gradient(circle at 50% 45%, #000 0%, transparent 55%);
+  mask-image: radial-gradient(circle at 50% 45%, #000 0%, transparent 55%);
+}
+.intro-burst {
+  background: radial-gradient(circle, rgb(37 99 235 / 0.24) 0%, rgb(125 211 252 / 0.14) 22%, transparent 52%);
+  transform: translate(-50%, -50%) scale(0);
+  animation: intro-burst 1500ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+@keyframes intro-burst {
+  to {
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+.intro-ring {
+  animation: intro-ring 1400ms 120ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes intro-ring {
+  0% {
+    opacity: 0.9;
+    transform: translate(-50%, -50%) scale(0.2);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(2.8);
+  }
+}
+.intro-spark {
+  animation: intro-spark 1000ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes intro-spark {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -50%) rotate(var(--a)) translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(var(--a)) translateY(-40vmin) scale(0.3);
+  }
+}
+.intro-gears {
+  animation: intro-gears 1100ms cubic-bezier(0.34, 1.4, 0.64, 1) both;
+}
+@keyframes intro-gears {
+  from {
+    opacity: 0;
+    transform: scale(0.25) rotate(-90deg);
+    filter: blur(8px);
+  }
+}
+.intro-logo {
+  animation: intro-pop 620ms 380ms cubic-bezier(0.34, 1.5, 0.64, 1) both;
+}
+@keyframes intro-pop {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.8);
+  }
+}
+.intro-hello {
+  animation: title-in 700ms 650ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.intro-name {
+  animation: title-in 820ms 800ms cubic-bezier(0.2, 0.8, 0.2, 1) both, gradient-pan 6s ease-in-out 3 alternate;
+}
+.intro-bar {
+  transform: scaleX(0);
+  transform-origin: left;
+  animation: intro-bar 1950ms 200ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+@keyframes intro-bar {
+  to {
+    transform: scaleX(1);
+  }
+}
+.intro-skip {
+  animation: intro-fade 500ms 1100ms both;
+}
+/* Exit: everything lifts toward the viewer and dissolves; the white stage stays until the first page paints. */
+.intro-out .intro-content {
+  transform: scale(1.12);
+  opacity: 0;
+  filter: blur(6px);
+  transition: transform 450ms cubic-bezier(0.4, 0, 1, 1), opacity 450ms, filter 450ms;
+}
+.intro-out .intro-burst,
+.intro-out .intro-grid {
+  opacity: 0;
+  transition: opacity 450ms;
+}
+
+/* ── Status badge colours (light). Night mode overrides them below. ── */
+.badge-info { background: #eff6ff; color: #1e40af; --tw-ring-color: #dbeafe; }
+.badge-warning { background: #fffbeb; color: #b45309; --tw-ring-color: #fef3c7; }
+.badge-success { background: #f0fdf4; color: #15803d; --tw-ring-color: #dcfce7; }
+.badge-danger { background: #fef2f2; color: #991b1b; --tw-ring-color: #fee2e2; }
+/* Date field the user came to backdate (opened from ลงข้อมูลย้อนหลัง). */
+.backdate-focus { outline: 3px solid #facc15; outline-offset: 4px; border-radius: 8px; }
+/* "ลงย้อนหลัง" mark: solid yellow so it never reads as a status. */
+.badge-backdate { background: #fde047; color: #713f12; --tw-ring-color: #facc15; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
+/* ── Night mode: chosen with the sun/moon button in the header (html[data-theme="dark"], remembered in a cookie).
+   Screen only — anything printed stays black on white. Same orange brand; surfaces are deep slate, text is soft white,
+   and every *-ink step is lightened so coloured text still reads on the dark panels. ── */
+@media screen {
+  html[data-theme="dark"],
+  .login-glass {
+    --bg: 8 13 28;             /* #080D1C deep navy page */
+    --panel: 15 23 43;         /* #0F172B header, cards */
+    --surface: 20 30 54;       /* #141E36 table heads, section fills */
+    --surface-2: 28 40 70;     /* #1C2846 hover */
+    --line: 36 49 82;          /* #243152 borders */
+    --line-strong: 54 69 106;  /* #36456A inputs */
+    --fg: 226 232 246;         /* #E2E8F6 main text */
+    --muted: 145 158 190;      /* #919EBE secondary text */
+    --brand: 96 145 250;
+    --brand-hover: 130 168 252;
+    --brand-soft: 20 34 70;    /* #142246 active menu, row hover */
+    --brand-tint: 29 49 100;   /* #1D3164 icon tiles, chips */
+    --brand-ink: 150 186 255;  /* #96BAFF blue text on dark */
+    --success: 34 197 94;
+    --success-ink: 74 222 128;
+    --warning: 245 158 11;
+    --warning-ink: 251 191 36;
+    --danger: 239 68 68;
+    --info: 34 211 238;
+    --series-2: 82 150 235;
+    --series-3: 45 196 140;
+    --series-4: 142 128 240;
+    --idle: 88 100 122;
+    color-scheme: dark;
+  }
+  html[data-theme="dark"] .badge-info { background: rgb(37 99 235 / 0.16); color: #93c5fd; --tw-ring-color: rgb(96 165 250 / 0.28); }
+  html[data-theme="dark"] .badge-warning { background: rgb(245 158 11 / 0.14); color: #fcd34d; --tw-ring-color: rgb(251 191 36 / 0.28); }
+  html[data-theme="dark"] .badge-success { background: rgb(34 197 94 / 0.14); color: #86efac; --tw-ring-color: rgb(74 222 128 / 0.26); }
+  html[data-theme="dark"] .badge-danger { background: rgb(239 68 68 / 0.15); color: #fca5a5; --tw-ring-color: rgb(248 113 113 / 0.3); }
+  html[data-theme="dark"] .badge-backdate { background: rgb(250 204 21 / 0.22); color: #fde047; --tw-ring-color: rgb(250 204 21 / 0.45); }
+
+  /* Frosted panels: dark glass instead of white glass. */
+  html[data-theme="dark"] :is(.glass, .glass-card, .glass-rail) {
+    background: rgb(var(--panel) / 0.78);
+    border-color: rgb(var(--line) / 0.9);
+    box-shadow: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 14px 32px -18px rgb(0 0 0 / 0.7);
+  }
+  html[data-theme="dark"] .dt-row:hover > td.dt-sticky { background: rgb(var(--surface-2)); }
+  html[data-theme="dark"] .skeleton::after { background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.06), transparent); }
+  /* Background glow orbs: a faint ember instead of bright light. */
+  html[data-theme="dark"] .page-orb { opacity: 0.18; }
+  html[data-theme="dark"] .bg-blueprint { opacity: 0.35; }
+  /* Shadows read as dark halos on dark panels. */
+  html[data-theme="dark"] .shadow-card { box-shadow: 0 1px 2px rgb(0 0 0 / 0.4); }
+  html[data-theme="dark"] .card { border-color: rgb(var(--line)); }
+  /* Images and photos keep their own colours; only very bright pure-white logo boxes are softened. */
+  html[data-theme="dark"] img { color-scheme: normal; }
+  html[data-theme="dark"] ::selection { background: rgb(var(--brand) / 0.35); }
+}
+/* While switching, colours change at once instead of fading one element at a time. */
+html.theme-switching *, html.theme-switching *::before, html.theme-switching *::after { transition: none !important; }
+
+/* Per-page guide panel (header "วิธีใช้"): slides in from the right. */
+dialog.page-guide[open] { animation: guide-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes guide-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { dialog.page-guide[open] { animation: none; } }
+
+/* First-run tour: brand ring around the lit element (the dimming itself is an SVG mask). */
+.tour-ring {
+  box-shadow: 0 0 0 3px rgb(var(--brand)), 0 0 0 8px rgb(var(--brand) / 0.25);
+}
+@media (forced-colors: active) {
+  .tour-ring { outline: 3px solid Highlight; }
+}
+
+/* Compact layout (v1.29): document numbers in tables read as plain dark text; orange is kept for the main action,
+   the current menu entry and the current tab, so the eye finds the next step first. */
+[data-compact] table a.font-mono.text-brand,
+[data-compact] table .font-mono.text-brand,
+[data-compact] table .font-mono.text-brand-ink {
+  color: rgb(var(--fg));
+  font-weight: 600;
+}
+[data-compact] table a.font-mono.text-brand:hover {
+  color: rgb(var(--brand));
+}
+
+/* ── v1.35 calm motion (default for everyone): decorative animation lands on its end state at once.
+   Hover/focus transitions stay; loading spinners keep turning so a wait is still visible. ── */
+*:not(.animate-spin):not(.animate-spin *),
+*::before,
+*::after {
+  animation-duration: 0.001ms !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+}
+html {
+  scroll-behavior: auto !important;
+}
+
+/* ── v1.50 sidebar: clear frosted glass, like the login card — a see-through navy tint with a strong blur over
+   soft colour that sits behind it (.sidebar-backdrop), a light rim and an inner highlight. The current page is a
+   light tab that runs into the page, with concave corners above and below. ── */
+.sidebar-backdrop {
+  background:
+    radial-gradient(34% 20% at 22% 12%, rgb(56 189 248 / 0.95), transparent 72%),
+    radial-gradient(40% 24% at 78% 34%, rgb(139 92 246 / 0.8), transparent 72%),
+    radial-gradient(38% 22% at 24% 60%, rgb(14 165 233 / 0.85), transparent 72%),
+    radial-gradient(44% 26% at 80% 86%, rgb(59 130 246 / 0.9), transparent 72%),
+    linear-gradient(180deg, #1e3a8a 0%, #172554 55%, #0c2a5e 100%);
+  /* only the strip under the floating panel: fade out to the right so the page edge stays clean */
+  -webkit-mask-image: linear-gradient(90deg, #000 78%, transparent 100%);
+  mask-image: linear-gradient(90deg, #000 78%, transparent 100%);
+  inset: 12px auto 12px 12px;
+  width: 252px;
+  border-radius: 22px;
+}
+.sidebar-glass {
+  background:
+    radial-gradient(120% 50% at 0% 0%, rgb(255 255 255 / 0.16), transparent 60%),
+    linear-gradient(180deg, rgb(29 69 144 / 0.42) 0%, rgb(21 51 111 / 0.48) 45%, rgb(13 31 75 / 0.58) 100%);
+  -webkit-backdrop-filter: blur(28px) saturate(160%);
+  backdrop-filter: blur(28px) saturate(160%);
+  box-shadow:
+    0 28px 60px -24px rgb(10 25 70 / 0.6),
+    inset 0 1px 0 rgb(255 255 255 / 0.28),
+    inset 0 0 0 1px rgb(255 255 255 / 0.16);
+}
+html[data-theme="dark"] .sidebar-glass {
+  background:
+    radial-gradient(120% 50% at 0% 0%, rgb(255 255 255 / 0.1), transparent 60%),
+    linear-gradient(180deg, rgb(22 51 110 / 0.55) 0%, rgb(15 36 85 / 0.62) 45%, rgb(10 24 56 / 0.7) 100%);
+}
+html[data-theme="dark"] .sidebar-backdrop { opacity: 0.6; }
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme="light"]) .sidebar-glass {
+    background:
+      radial-gradient(120% 50% at 0% 0%, rgb(255 255 255 / 0.1), transparent 60%),
+      linear-gradient(180deg, rgb(22 51 110 / 0.55) 0%, rgb(15 36 85 / 0.62) 45%, rgb(10 24 56 / 0.7) 100%);
+  }
+  html:not([data-theme="light"]) .sidebar-backdrop { opacity: 0.6; }
+}
+/* Browsers without backdrop blur keep the solid navy panel so white text stays readable. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .sidebar-glass { background: linear-gradient(180deg, #1d4590 0%, #15336f 40%, #0d1f4b 100%); }
+}
+.sidebar-pill {
+  background: rgb(255 255 255 / 0.06);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08), inset 0 1px 0 rgb(255 255 255 / 0.06);
+}
+.sidebar-pill,
+.sidebar-sub {
+  transition: transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 160ms ease-out, background-color 160ms ease-out;
+}
+/* v1.40: pointing at an item raises it off the glass (lighter, lifted, soft shadow) — as in the reference video. */
+.sidebar-pill:hover,
+.sidebar-sub:hover {
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.3), rgb(255 255 255 / 0.16));
+  transform: translateY(-2px) scale(1.03);
+  box-shadow:
+    0 12px 22px -10px rgb(2 8 30 / 0.75),
+    0 0 0 1px rgb(255 255 255 / 0.28),
+    inset 0 1px 0 rgb(255 255 255 / 0.4);
+}
+.sidebar-pill:active,
+.sidebar-sub:active {
+  transform: translateY(0) scale(0.995);
+}
+.sidebar-tab {
+  position: relative;
+  background: rgb(var(--bg));
+  color: rgb(var(--brand-ink));
+  border-radius: 12px 0 0 12px;
+  box-shadow: none;
+}
+.sidebar-tab::before,
+.sidebar-tab::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+}
+.sidebar-tab::before {
+  top: -14px;
+  border-bottom-right-radius: 14px;
+  box-shadow: 6px 6px 0 6px rgb(var(--bg));
+}
+.sidebar-tab::after {
+  bottom: -14px;
+  border-top-right-radius: 14px;
+  box-shadow: 6px -6px 0 6px rgb(var(--bg));
+}
+
+/* v1.47 login: the sign-in card is frosted glass over the 3D film (night tokens inside, see the dark block above). */
+@media screen {
+  .login-glass {
+    color: rgb(var(--fg));
+    background: linear-gradient(160deg, rgb(255 255 255 / 0.13), rgb(255 255 255 / 0.05));
+    border: 1px solid rgb(255 255 255 / 0.18);
+    box-shadow: 0 40px 90px -30px rgb(0 0 0 / 0.75), inset 0 1px 0 rgb(255 255 255 / 0.18);
+    -webkit-backdrop-filter: blur(22px) saturate(150%);
+    backdrop-filter: blur(22px) saturate(150%);
+  }
+  .login-glass .input {
+    background: rgb(255 255 255 / 0.07);
+    border-color: rgb(255 255 255 / 0.18);
+  }
+  .login-glass .input:hover { border-color: rgb(255 255 255 / 0.3); }
+  .login-glass .input:focus { background: rgb(255 255 255 / 0.1); border-color: rgb(var(--brand)); }
+  .login-glass .border-line { border-color: rgb(255 255 255 / 0.12); }
+}
+
+/* v1.49 warehouse map: stage backdrop and the labels laid over the 3D scene. */
+.wh-stage { background: linear-gradient(180deg, rgb(var(--panel)), rgb(var(--surface))); }
+.wh-lb { position: absolute; left: 0; top: 0; white-space: nowrap; will-change: transform; }
+.wh-lb[hidden] { display: none; }
+.wh-zl {
+  pointer-events: auto; display: grid; grid-template-columns: auto auto; column-gap: 8px; align-items: center; text-align: left;
+  padding: 6px 11px 6px 8px; border-radius: 12px; border: 1px solid rgb(var(--line));
+  background: rgb(var(--panel) / 0.9); backdrop-filter: blur(6px); box-shadow: 0 14px 30px -18px rgb(15 23 42 / 0.5);
+}
+.wh-zl:hover { border-color: rgb(var(--brand)); }
+.wh-zl b { grid-row: span 2; min-width: 28px; height: 28px; padding: 0 6px; border-radius: 8px; display: grid; place-items: center; font-family: var(--font-mono), monospace; font-size: 12px; background: rgb(var(--brand)); color: #fff; }
+.wh-zl span { font-weight: 600; font-size: 13px; color: rgb(var(--fg)); }
+.wh-zl small { font-size: 11.5px; color: rgb(var(--muted)); }
+.wh-zl i { font-style: normal; font-weight: 600; }
+.wh-zl i.w { color: rgb(var(--warning)); }
+.wh-zl i.x { color: rgb(var(--danger)); }
+.wh-rl {
+  display: inline-flex; align-items: center; gap: 5px; padding: 1px 7px; border-radius: 6px; font-family: var(--font-mono), monospace;
+  font-size: 11px; font-weight: 600; color: rgb(var(--fg)); background: rgb(var(--panel)); border: 1px solid rgb(var(--line));
+}
+.wh-rl.on { background: rgb(var(--brand)); border-color: rgb(var(--brand)); color: #fff; }
+.wh-dot { width: 7px; height: 7px; border-radius: 50%; }
+.wh-dot.w { background: #f59e0b; }
+.wh-dot.x { background: #ef4444; }
+.wh-dot.o { background: #38bdf8; }
+.wh-zl i.o { color: #0284c7; }
+html[data-theme="dark"] .wh-zl i.o { color: #38bdf8; }
+.wh-dl { font-size: 11.5px; font-weight: 600; color: rgb(var(--brand)); }
+.sidebar-backdrop.is-collapsed { width: 64px; }

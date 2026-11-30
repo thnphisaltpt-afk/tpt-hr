@@ -1,0 +1,19 @@
+node_modules/
+.next/
+.next-*/
+.env
+.env.local
+uploads/
+.pgdata/
+.pgdata-*/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# server-side backups contain all data
+/backups
+
+# real HR data never goes to git
+hr-data.json
+hr-data*.json
+*.pfx
