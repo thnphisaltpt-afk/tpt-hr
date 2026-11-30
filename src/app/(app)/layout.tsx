@@ -11,6 +11,7 @@ import { prisma } from "@/lib/db";
 import { compactUi } from "@/lib/ui-mode";
 import { todayTasks } from "@/services/today";
 import { RELEASES } from "@/lib/version";
+import { UpdateBanner } from "@/components/layout/update-banner";
 
 export default async function AppLayout({
   children,
@@ -52,6 +53,7 @@ export default async function AppLayout({
       compact={compactUi()}
       launch={{ version: RELEASES[0].version, title: RELEASES[0].title }}
     >
+      {can(actor, "settings:manage") && <UpdateBanner />}
       {children}
     </AppShell>
     </>
