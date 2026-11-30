@@ -137,7 +137,7 @@ export async function resetUserPassword(actor: Actor, id: string, tempPassword?:
   await inTransaction(async (tx) => {
     const user = await tx.user.findUnique({ where: { id } });
     if (!user) throw notFound("ผู้ใช้");
-    await tx.user.update({ where: { id }, data: { passwordHash: hash, mustChangePassword: true } });
+    await tx.user.update({ where: { id }, data: { passwordHash: hash, legacyPasswordHash: null, mustChangePassword: true } });
     await tx.session.deleteMany({ where: { userId: id } });
     await writeAudit(tx, actor, { action: "UPDATE", module: "user", refId: id, refDocNo: user.username, note: "ออกรหัสผ่านชั่วคราว (ต้องเปลี่ยนเมื่อเข้าสู่ระบบ)" });
   });

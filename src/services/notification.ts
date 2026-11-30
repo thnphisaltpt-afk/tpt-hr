@@ -6,7 +6,7 @@ import { paged, paging } from "@/lib/api";
 import { fmtDay } from "@/lib/format";
 import { addDays, todayDate } from "@/lib/workday";
 import { backupHealth, OVERDUE_HOURS } from "./backup";
-import { CLOCK_SKEW_LIMIT_S, missingClockOuts, TRAINING_SOON_DAYS } from "./today";
+import { CLOCK_SKEW_LIMIT_S, TRAINING_SOON_DAYS } from "./today";
 
 /**
  * Notifications are derived from live data. `syncNotifications` recomputes every condition and reconciles the table:
@@ -47,11 +47,10 @@ async function currentConditions(now = new Date()): Promise<Condition[]> {
   const today = todayDate(now);
   const soon = addDays(today, TRAINING_SOON_DAYS);
   const person = { select: { code: true, fullName: true } } as const;
-  const [ots, leaves, signups, missing, trainings, devices, bk] = await Promise.all([
+  const [ots, leaves, signups, trainings, devices, bk] = await Promise.all([
     prisma.otRequest.findMany({ where: { status: "PENDING" }, include: { employee: person } }),
     prisma.leaveRecord.findMany({ where: { status: "PENDING" }, include: { employee: person } }),
     prisma.user.findMany({ where: { isActive: false, signupRequestedAt: { not: null } }, select: { id: true, username: true, fullName: true, signupRequestedAt: true } }),
-    missingClockOuts(now),
     prisma.trainingRecord.findMany({ where: { expiryDate: { lte: soon }, employee: { status: "ACTIVE" } }, include: { employee: person } }),
     prisma.scanDevice.findMany({ where: { isActive: true, OR: [{ clockSkewS: { gt: CLOCK_SKEW_LIMIT_S } }, { clockSkewS: { lt: -CLOCK_SKEW_LIMIT_S } }] } }),
     backupHealth(now),
@@ -96,21 +95,8 @@ async function currentConditions(now = new Date()): Promise<Condition[]> {
       occurredAt: u.signupRequestedAt ?? now,
       to: ["user:manage"],
     });
-  if (missing.length) {
-    const names = new Map((await prisma.employee.findMany({ where: { id: { in: missing.map((m) => m.employee_id) } }, select: { id: true, fullName: true } })).map((e) => [e.id, e.fullName]));
-    for (const m of missing)
-      out.push({
-        type: "MISSING_CLOCK_OUT",
-        key: `MISSING_CLOCK_OUT:${m.employee_id}:${m.work_date.toISOString().slice(0, 10)}`,
-        title: `ลืมลงเวลาออก · ${names.get(m.employee_id) ?? "-"}`,
-        body: `วันที่ ${fmtDay(m.work_date)} มีเวลาเข้างานแต่ไม่มีเวลาออก`,
-        refModule: "time",
-        refId: m.employee_id,
-        link: "/attendance?missing=out",
-        occurredAt: addDays(m.work_date, 1),
-        to: ["time:write"],
-      });
-  }
+  // A missing clock-out is shown on "งานของฉัน" only (not notified): the old app counted such days up to 17:00 as a
+  // matter of course, so one notification per entry would be noise.
   for (const t of trainings) {
     const expired = t.expiryDate! < today;
     out.push({

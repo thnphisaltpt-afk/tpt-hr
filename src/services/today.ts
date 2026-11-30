@@ -10,7 +10,7 @@ export interface TodayTask {
   unit: string;
   href: string;
   icon: string;
-  /** Late work (missing clock-outs, expired certificates) is listed first and marked red. */
+  /** Late work (expired certificates) is listed first and marked red. */
   urgent?: boolean;
 }
 
@@ -69,7 +69,8 @@ export async function todayTasks(actor: Actor, now = new Date()): Promise<TodayT
   ]);
 
   const tasks: TodayTask[] = [
-    { key: "missing-out", label: "ลืมลงเวลาออกงาน", count: missingOut, unit: "รายการ", href: "/attendance?missing=out", icon: "pin", urgent: true },
+    // Not urgent: as in the old app, a past day without a clock-out is counted up to the end of the work day.
+    { key: "missing-out", label: "ไม่มีเวลาออกงาน (ระบบนับถึง 17:00)", count: missingOut, unit: "รายการ", href: "/attendance?missing=out", icon: "pin" },
     { key: "training-expired", label: "ใบเซอร์หมดอายุแล้ว", count: trainExpired, unit: "ใบ", href: "/training?expiry=expired", icon: "award", urgent: true },
     { key: "ot-pending", label: "OT รออนุมัติ", count: otPending, unit: "ใบ", href: "/ot?status=PENDING", icon: "timer" },
     { key: "leave-pending", label: "ใบลารออนุมัติ", count: leavePending, unit: "ใบ", href: "/leave?status=PENDING", icon: "leave" },

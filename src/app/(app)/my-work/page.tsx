@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "งานของฉัน" };
 
 /** Short action word for each kind of task, shown on its button. */
 const ACTION: Record<string, string> = {
-  "missing-out": "ลงเวลาออก",
+  "missing-out": "ตรวจดู",
   "training-expired": "ดูรายการ",
   "ot-pending": "อนุมัติ",
   "leave-pending": "อนุมัติ",

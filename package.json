@@ -21,7 +21,8 @@
     "test:e2e": "vitest run -c vitest.e2e.config.ts",
     "notify:sync": "tsx scripts/sync-notifications.ts",
     "backup": "tsx scripts/backup.ts",
-    "restore": "tsx scripts/restore.ts"
+    "restore": "tsx scripts/restore.ts",
+    "import:legacy": "tsx scripts/import-legacy.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

@@ -17,3 +17,4 @@ next-env.d.ts
 hr-data.json
 hr-data*.json
 *.pfx
+import-report-*.json

@@ -1,7 +1,7 @@
 /**
  * Release history, newest first. The first entry is the version shown in the sidebar and on the login page.
- * Every update that goes live adds one entry at the top (bump the number after the dot: 70.0 → 70.1).
- * Numbering continues the old single-file HR app (v69.3 → v70.0). `db` = the update changed the database structure.
+ * Every update that goes live adds one entry at the top (bump the number after the dot: 80.0 → 80.1).
+ * Numbering continues the old single-file HR app (v78 → v80.0). `db` = the update changed the database structure.
  */
 export interface Release {
   version: string;
@@ -14,7 +14,7 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
-    version: "70.0",
+    version: "80.0",
     date: "2026-11-30",
     title: "ระบบ HR รุ่นใหม่: ฐานข้อมูลกลาง หน้าตาใหม่",
     items: [

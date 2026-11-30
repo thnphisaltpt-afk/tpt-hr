@@ -3,10 +3,10 @@ import { prisma } from "../db";
 import type { Actor } from "../authz";
 import { AppError } from "../errors";
 import { writeAudit } from "../audit";
-import { getDummyHash, hashPassword, passwordPolicyError, verifyPassword } from "./password";
+import { checkPassword, getDummyHash, hashPassword, passwordPolicyError } from "./password";
 
 /** A second copy of the app on the same host (the demo site) sets its own name so the two sign-ins never overwrite each other. */
-export const SESSION_COOKIE = process.env.SESSION_COOKIE_NAME || "em_session";
+export const SESSION_COOKIE = process.env.SESSION_COOKIE_NAME || "hr_session";
 const ttlHours = () => Number(process.env.SESSION_TTL_HOURS ?? 12);
 
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
@@ -24,7 +24,7 @@ export async function login(username: string, password: string, meta: { ip?: str
   }
 
   const user = await prisma.user.findUnique({ where: { username } });
-  const ok = await verifyPassword(password, user?.passwordHash ?? getDummyHash());
+  const { ok, upgrade } = await checkPassword(password, user ?? { passwordHash: getDummyHash(), legacyPasswordHash: null });
   if (!user || !ok || !user.isActive) {
     failures.set(key, { count: (f?.count ?? 0) + 1, until: Date.now() + LOCK_MS });
     await prisma.$transaction((tx) =>
@@ -40,8 +40,12 @@ export async function login(username: string, password: string, meta: { ip?: str
     await tx.session.create({
       data: { id: hashToken(token), userId: user.id, expiresAt, ip: meta.ip ?? null, userAgent: meta.userAgent ?? null },
     });
-    await tx.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
-    await writeAudit(tx, { id: user.id, fullName: user.fullName, ...meta }, { action: "LOGIN", module: "auth", refId: user.id });
+    await tx.user.update({
+      where: { id: user.id },
+      // First sign-in of an account from the old HR app: its old unsalted hash is replaced by bcrypt and dropped.
+      data: { lastLoginAt: new Date(), ...(upgrade ? { passwordHash: upgrade, legacyPasswordHash: null } : {}) },
+    });
+    await writeAudit(tx, { id: user.id, fullName: user.fullName, ...meta }, { action: "LOGIN", module: "auth", refId: user.id, note: upgrade ? "เข้าสู่ระบบครั้งแรกด้วยรหัสผ่านจากระบบเดิม (เปลี่ยนวิธีเก็บรหัสผ่านเป็น bcrypt แล้ว)" : null });
   });
   return { token, expiresAt, fullName: user.fullName };
 }
@@ -103,17 +107,17 @@ function toActor(user: UserWithRoles, meta: { ip?: string | null; userAgent?: st
  */
 export async function changePassword(actor: Actor, currentPassword: string, newPassword: string) {
   const user = await prisma.user.findUniqueOrThrow({ where: { id: actor.id } });
-  if (!(await verifyPassword(currentPassword, user.passwordHash))) {
+  if (!(await checkPassword(currentPassword, user)).ok) {
     throw new AppError("INVALID_CREDENTIALS", "รหัสผ่านปัจจุบันไม่ถูกต้อง", 400, [{ path: "currentPassword", message: "รหัสผ่านปัจจุบันไม่ถูกต้อง" }]);
   }
   const policy = passwordPolicyError(newPassword);
   if (policy) throw new AppError("VALIDATION_ERROR", policy, 400, [{ path: "newPassword", message: policy }]);
-  if (await verifyPassword(newPassword, user.passwordHash)) {
+  if ((await checkPassword(newPassword, user)).ok) {
     throw new AppError("VALIDATION_ERROR", "รหัสผ่านใหม่ต้องไม่ซ้ำกับรหัสผ่านเดิม", 400, [{ path: "newPassword", message: "รหัสผ่านใหม่ต้องไม่ซ้ำกับรหัสผ่านเดิม" }]);
   }
   const hash = await hashPassword(newPassword);
   await prisma.$transaction(async (tx) => {
-    await tx.user.update({ where: { id: actor.id }, data: { passwordHash: hash, mustChangePassword: false } });
+    await tx.user.update({ where: { id: actor.id }, data: { passwordHash: hash, legacyPasswordHash: null, mustChangePassword: false } });
     await tx.session.deleteMany({ where: { userId: actor.id, ...(actor.sessionId ? { id: { not: actor.sessionId } } : {}) } });
     await writeAudit(tx, actor, { action: "UPDATE", module: "auth", refId: actor.id, note: "เปลี่ยนรหัสผ่าน" });
   });
