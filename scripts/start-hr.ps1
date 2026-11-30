@@ -32,6 +32,13 @@ function Wait-Until([scriptblock]$Probe, [int]$Seconds, [string]$What, [string]$
 function Get-LanIps { try { [Net.Dns]::GetHostAddresses([Net.Dns]::GetHostName()) | Where-Object { $_.AddressFamily -eq 'InterNetwork' -and -not $_.ToString().StartsWith('127.') -and -not $_.ToString().StartsWith('169.254.') } | ForEach-Object { $_.ToString() } } catch { @() } }
 
 try {
+    # OneDrive/Google Drive/Dropbox lock files while they sync (npm fails with EPERM) and would copy the live
+    # database files back and forth, which can corrupt them. The system must live in a plain local folder.
+    if ($root -match '\\(OneDrive|Google Drive|GoogleDrive|Dropbox|iCloudDrive)( - [^\\]+)?\\') {
+        throw ("โฟลเดอร์นี้อยู่ใน OneDrive/Cloud ($root) ซึ่งล็อกไฟล์ระหว่างซิงก์และอาจทำให้ฐานข้อมูลเสียหาย`n" +
+            "ให้ย้ายโฟลเดอร์ TPT-HR ไปไว้ที่ C:\TPT-HR (คลิกขวา > ตัด แล้ววางใน C:\) จากนั้นดับเบิลคลิก ติดตั้งและเปิดระบบ HR.bat ในที่ใหม่`n" +
+            "(ถ้ามีโฟลเดอร์ node_modules ค้างอยู่ ลบทิ้งได้เลย)")
+    }
     if (Test-Web) {
         Say "ระบบ HR ทำงานอยู่แล้ว: $url" 'Green'
         if (!$Quiet) { Start-Process "$url/login" }
@@ -64,8 +71,8 @@ try {
     $env:BACKUP_DIR = Join-Path $runtime 'backups'
     $env:COOKIE_SECURE = 'false'
     $env:NEXT_DIST_DIR = '.next-hr'
-    $env:NODE_OPTIONS = '--require ./scripts/exfat-readlink-fix.cjs'
-    Remove-Item Env:NODE_ENV -ErrorAction SilentlyContinue
+    # Not while packages install: their own scripts run from other folders. Set after step 1, with a full path.
+    Remove-Item Env:NODE_OPTIONS, Env:NODE_ENV -ErrorAction SilentlyContinue
 
     # 1. Packages (again only when package-lock.json changes).
     $stamp = Join-Path $runtime 'dependencies.sha256'
@@ -75,6 +82,8 @@ try {
         Invoke-Required $npm @('ci', '--no-audit', '--no-fund')
         Set-Content -LiteralPath $stamp -Value $hash -Encoding Ascii
     }
+    # exFAT drives: newer Node reports EISDIR from readlink() on plain files, which stops Next; this remaps it.
+    $env:NODE_OPTIONS = '--require "' + (Join-Path $root 'scripts\exfat-readlink-fix.cjs') + '"'
 
     # 2. Database (its own PostgreSQL in .pgdata, port 5453, only reachable from this machine).
     if (!(Test-Port $dbPort)) {
