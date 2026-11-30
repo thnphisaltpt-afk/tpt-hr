@@ -10,16 +10,15 @@ import { cn } from "@/components/ui/cn";
 import { ApiError, apiFetch } from "@/lib/client-api";
 import {
   JOB_KINDS, JOB_KIND_LABEL, MAX_JOB_DAYS, calendarHoliday, cellValue, isJobHoliday, jobDays, jobHolidayName, jobTotals, multiplierOf, normalizeJob, setCell,
-  type JobCalendar, type JobKind, type JobSheet,
+  plainName as plain, type JobCalendar, type JobKind, type JobSheet,
 } from "@/lib/job-wage";
 import { JobActions } from "../job-actions";
 
-type Emp = { name: string; position: string; dailyRate: number };
+type Emp = { name: string; nickname: string; position: string; dailyRate: number };
 const money = (v: number) => (v ? v.toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "-");
 const units = (v: number) => (v ? String(v) : "-");
 const dayLabel = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString("th-TH", { day: "numeric", month: "short" });
 const weekday = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString("th-TH", { weekday: "short" });
-const plain = (s: string) => s.replace(/^(นาย|นางสาว|นาง|น\.ส\.|Mr\.|Ms\.)\s*/, "").replace(/\s+/g, " ").trim();
 const n = (s: string) => { const x = Number(s); return Number.isFinite(x) && x > 0 ? x : 0; };
 let seq = Date.now();
 
@@ -39,6 +38,7 @@ export function JobEditor({ initial, holidays, weeklyOff, employees, writer }: {
   const hasHoliday = days.some((d) => isJobHoliday(j, cal, d)) || t.units.h > 0 || t.units.ho > 0;
   const kinds: JobKind[] = hasHoliday ? [...JOB_KINDS] : ["n", "o"];
   const ro = !writer;
+  const nick = (name: string) => employees.find((x) => plain(x.name) === plain(name))?.nickname ?? "";
 
   useEffect(() => {
     if (!dirty) return;
@@ -152,6 +152,7 @@ export function JobEditor({ initial, holidays, weeklyOff, employees, writer }: {
               <tr>
                 <th rowSpan={2} className="sticky left-0 z-10 border border-line bg-surface px-1.5">#</th>
                 <th rowSpan={2} className="sticky left-7 z-10 min-w-[190px] border border-line bg-surface px-2 text-left">รายชื่อ</th>
+                <th rowSpan={2} className="border border-line px-2 text-left">ชื่อเล่น</th>
                 <th rowSpan={2} className="min-w-[110px] border border-line px-2 text-left">ตำแหน่ง</th>
                 <th rowSpan={2} className="border border-line px-1.5">ค่าแรง/วัน</th>
                 {days.map((d) => {
@@ -167,7 +168,10 @@ export function JobEditor({ initial, holidays, weeklyOff, employees, writer }: {
                 })}
                 <th colSpan={kinds.length} className="border border-line px-1.5">รวมแรง</th>
                 <th colSpan={kinds.length} className="border border-line px-1.5">รวมค่าแรง (บาท)</th>
-                <th rowSpan={2} className="border border-line bg-brand/10 px-2">รวมเงิน</th>
+                <th rowSpan={2} className="border border-line px-1.5">วันทำงาน<br />ปกติ</th>
+                <th rowSpan={2} className="border border-line px-1.5">วันทำงาน<br />จริง</th>
+                <th rowSpan={2} className="border border-line px-1.5">จำนวน<br />แรง</th>
+                <th rowSpan={2} className="border border-line bg-brand/10 px-2">รวมค่าจ้าง</th>
                 {writer && <th rowSpan={2} className="border border-line" />}
               </tr>
               <tr>
@@ -190,6 +194,7 @@ export function JobEditor({ initial, holidays, weeklyOff, employees, writer }: {
                     <td className="sticky left-7 border border-line bg-panel px-1">
                       <input className="input h-7 w-full text-[12.5px]" list="job-emps" value={r.name} disabled={ro} aria-label="รายชื่อ" onChange={(e) => pickName(i, e.target.value)} />
                     </td>
+                    <td className="whitespace-nowrap border border-line px-2 text-muted">{nick(r.name) || "-"}</td>
                     <td className="border border-line px-1"><input className="input h-7 w-full text-[12.5px]" value={r.pos} disabled={ro} aria-label="ตำแหน่ง" onChange={(e) => patchRow(i, { pos: e.target.value })} /></td>
                     <td className="border border-line px-1"><input className={cn(boxCls(false), "w-16 text-right")} inputMode="decimal" value={r.rate || ""} disabled={ro} aria-label="ค่าแรงต่อวัน" onChange={(e) => patchRow(i, { rate: e.target.value })} /></td>
                     {days.map((d) => {
@@ -205,6 +210,9 @@ export function JobEditor({ initial, holidays, weeklyOff, employees, writer }: {
                     })}
                     {kinds.map((k) => <td key={`u${k}`} className={cn("border border-line px-1.5 text-right tabular-nums", red(k))}>{units(o.units[k])}</td>)}
                     {kinds.map((k) => <td key={`a${k}`} className={cn("border border-line px-1.5 text-right tabular-nums", red(k))}>{money(o.amounts[k])}</td>)}
+                    <td className="border border-line px-1.5 text-center tabular-nums">{t.workdays}</td>
+                    <td className="border border-line px-1.5 text-center tabular-nums">{o.daysWorked}</td>
+                    <td className="border border-line px-1.5 text-right font-semibold tabular-nums">{units(o.allUnits)}</td>
                     <td className="border border-line bg-brand/5 px-2 text-right font-semibold tabular-nums">{money(o.total)}</td>
                     {writer && (
                       <td className="border border-line px-0.5 text-center">
@@ -220,9 +228,12 @@ export function JobEditor({ initial, holidays, weeklyOff, employees, writer }: {
             </tbody>
             <tfoot className="bg-surface font-semibold">
               <tr>
-                <td colSpan={4 + days.length * 2} className="sticky left-0 border border-line px-2 text-right">รวม</td>
+                <td colSpan={5 + days.length * 2} className="sticky left-0 border border-line px-2 text-right">รวม</td>
                 {kinds.map((k) => <td key={`u${k}`} className={cn("border border-line px-1.5 text-right tabular-nums", red(k))}>{units(t.units[k])}</td>)}
                 {kinds.map((k) => <td key={`a${k}`} className={cn("border border-line px-1.5 text-right tabular-nums", red(k))}>{money(t.amounts[k])}</td>)}
+                <td className="border border-line" />
+                <td className="border border-line px-1.5 text-center tabular-nums">{t.daysWorked}</td>
+                <td className="border border-line px-1.5 text-right tabular-nums">{units(t.allUnits)}</td>
                 <td className="border border-line bg-brand/10 px-2 text-right tabular-nums">{money(t.labour)}</td>
                 {writer && <td className="border border-line" />}
               </tr>

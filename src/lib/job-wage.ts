@@ -85,8 +85,8 @@ export function setCell(r: JobRow, d: string, box: "w" | "t", value: number, hol
   return { ...r, c };
 }
 
-export interface JobRowTotal { rate: number; units: Record<JobKind, number>; amounts: Record<JobKind, number>; total: number }
-export interface JobTotal { rows: JobRowTotal[]; units: Record<JobKind, number>; amounts: Record<JobKind, number>; labour: number; expenses: number; net: number; people: number }
+export interface JobRowTotal { rate: number; units: Record<JobKind, number>; amounts: Record<JobKind, number>; total: number; allUnits: number; daysWorked: number }
+export interface JobTotal { rows: JobRowTotal[]; workdays: number; allUnits: number; daysWorked: number; units: Record<JobKind, number>; amounts: Record<JobKind, number>; labour: number; expenses: number; net: number; people: number }
 
 /** Only days inside the date range count (figures outside it are kept but hidden, as the old app). */
 export function jobTotals(j: JobSheet, cal: JobCalendar): JobTotal {
@@ -101,7 +101,9 @@ export function jobTotals(j: JobSheet, cal: JobCalendar): JobTotal {
       units[k] = r2(days.reduce((a, d) => a + num(r.c?.[d]?.[k]), 0));
       amounts[k] = r2(units[k] * rate * multiplierOf(j, k));
     }
-    return { rate, units, amounts, total: r2(JOB_KINDS.reduce((a, k) => a + amounts[k], 0)) };
+    // Days the person was on the job: any work or OT entered for that day.
+    const daysWorked = days.filter((d) => JOB_KINDS.some((k) => num(r.c?.[d]?.[k]) > 0)).length;
+    return { rate, units, amounts, total: r2(JOB_KINDS.reduce((a, k) => a + amounts[k], 0)), allUnits: r2(JOB_KINDS.reduce((a, k) => a + units[k], 0)), daysWorked };
   });
   const units = zero();
   const amounts = zero();
@@ -111,5 +113,9 @@ export function jobTotals(j: JobSheet, cal: JobCalendar): JobTotal {
   }
   const labour = r2(rows.reduce((a, x) => a + x.total, 0));
   const expenses = r2(j.expenses.reduce((a, x) => a + num(x.a), 0));
-  return { rows, units, amounts, labour, expenses, net: r2(labour + expenses), people: j.rows.length };
+  const workdays = days.filter((d) => !isJobHoliday(j, cal, d)).length;
+  return { rows, workdays, allUnits: r2(rows.reduce((a, x) => a + x.allUnits, 0)), daysWorked: rows.reduce((a, x) => a + x.daysWorked, 0), units, amounts, labour, expenses, net: r2(labour + expenses), people: j.rows.length };
 }
+
+/** Nickname of the employee whose name matches a row (titles like นาย/นางสาว ignored). */
+export const plainName = (s: string) => String(s || "").replace(/^(นาย|นางสาว|นาง|น\.ส\.|Mr\.|Ms\.)\s*/, "").replace(/\s+/g, " ").trim();

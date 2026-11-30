@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { PrintToolbar } from "@/components/ui/print-button";
 import { requireActor } from "@/lib/auth/current";
-import { JOB_KINDS, cellValue, isJobHoliday, jobDays, jobHolidayName, jobTotals, multiplierOf, type JobKind } from "@/lib/job-wage";
+import { prisma } from "@/lib/db";
+import { JOB_KINDS, plainName, cellValue, isJobHoliday, jobDays, jobHolidayName, jobTotals, multiplierOf, type JobKind } from "@/lib/job-wage";
 import { jobCalendar, listJobSheets } from "@/services/job-wage";
 
 export const metadata: Metadata = { title: "พิมพ์ตารางค่าแรงงานซ่อม" };
@@ -18,7 +19,8 @@ export default async function PrintJobWages({ searchParams }: { searchParams: Pr
   const actor = await requireActor("payroll:read");
   const { id } = await searchParams;
   const all = (await listJobSheets(actor)).filter((s) => !id || s.id === id).reverse();
-  const cals = await Promise.all(all.map((s) => jobCalendar(s.fromDate, s.toDate)));
+  const [cals, emps] = await Promise.all([Promise.all(all.map((s) => jobCalendar(s.fromDate, s.toDate))), prisma.employee.findMany({ select: { fullName: true, nickname: true } })]);
+  const nicks = new Map(emps.map((e) => [plainName(e.fullName), e.nickname ?? ""]));
   return (
     <main className="min-h-screen bg-white text-black">
       <PrintToolbar backHref={id ? `/job-wages/${id}` : "/job-wages"} />
@@ -39,7 +41,7 @@ export default async function PrintJobWages({ searchParams }: { searchParams: Pr
           const D = jobDays(j);
           const t = jobTotals(j, cal);
           const K: JobKind[] = D.some((d) => isJobHoliday(j, cal, d)) || t.units.h || t.units.ho ? [...JOB_KINDS] : ["n", "o"];
-          const NC = 4 + D.length * 2 + K.length * 2 + 1;
+          const NC = 5 + D.length * 2 + K.length * 2 + 4;
           const hr = (d: string) => (isJobHoliday(j, cal, d) ? "red" : "");
           const rk = (k: JobKind) => (k.startsWith("h") ? "red" : "");
           const rng = D.length ? `${dl(D[0])}${D.length > 1 ? ` - ${dl(D[D.length - 1])}` : ""}` : "";
@@ -50,29 +52,32 @@ export default async function PrintJobWages({ searchParams }: { searchParams: Pr
                 <thead>
                   <tr><th className="t" colSpan={NC}>{j.name}{rng ? `  วันที่ ${rng}` : ""}</th></tr>
                   <tr>
-                    <th rowSpan={2} style={{ width: 30 }}>ลำดับ</th><th rowSpan={2}>รายชื่อ</th><th rowSpan={2} style={{ width: 80 }}>ตำแหน่ง</th><th rowSpan={2} className="rt" style={{ width: 50 }}>ค่าแรง</th>
+                    <th rowSpan={2} style={{ width: 30 }}>ลำดับ</th><th rowSpan={2}>รายชื่อ</th><th rowSpan={2}>ชื่อเล่น</th><th rowSpan={2} style={{ width: 80 }}>ตำแหน่ง</th><th rowSpan={2} className="rt" style={{ width: 50 }}>ค่าแรง</th>
                     {D.map((d) => <th key={d} colSpan={2} className={hr(d)} style={{ whiteSpace: "nowrap", fontSize: 10.5 }}>{dl(d)}{isJobHoliday(j, cal, d) && <div style={{ fontSize: 9.5, fontWeight: 400 }}>{jobHolidayName(j, cal, d)}</div>}</th>)}
                     {K.map((k) => <th key={`u${k}`} rowSpan={2} className={rk(k)} style={{ width: 50 }}>{TL[k]}</th>)}
                     {K.map((k) => <th key={`a${k}`} rowSpan={2} className={rk(k)} style={{ width: 62 }}>{ML[k]}</th>)}
-                    <th rowSpan={2} className="m" style={{ width: 72 }}>รวมเงิน</th>
+                    <th rowSpan={2} style={{ width: 44 }}>วันทำงานปกติ</th><th rowSpan={2} style={{ width: 44 }}>วันทำงานจริง</th><th rowSpan={2} style={{ width: 44 }}>จำนวนแรง</th>
+                    <th rowSpan={2} className="m" style={{ width: 72 }}>รวมค่าจ้าง</th>
                   </tr>
                   <tr>{D.flatMap((d) => [<th key={`${d}w`} className={hr(d)} style={{ width: 32 }}>ปกติ</th>, <th key={`${d}t`} className="red" style={{ width: 32 }}>โอที</th>])}</tr>
                 </thead>
                 <tbody>
                   {j.rows.map((r, i) => (
                     <tr key={String(r.id)}>
-                      <td className="c">{i + 1}</td><td className="l">{r.name}</td><td className="l">{r.pos}</td><td className="c">{Number(r.rate) ? pm(Number(r.rate)) : ""}</td>
+                      <td className="c">{i + 1}</td><td className="l">{r.name}</td><td className="l">{nicks.get(plainName(r.name)) || ""}</td><td className="l">{r.pos}</td><td className="c">{Number(r.rate) ? pm(Number(r.rate)) : ""}</td>
                       {D.flatMap((d) => [<td key={`${d}w`} className={`c ${hr(d)}`}>{p1(cellValue(r, d, "w"))}</td>, <td key={`${d}t`} className="c red">{p1(cellValue(r, d, "t"))}</td>])}
                       {K.map((k) => <td key={`u${k}`} className={`r ${rk(k)}`}>{t.rows[i].units[k] || "-"}</td>)}
                       {K.map((k) => <td key={`a${k}`} className={`r ${rk(k)}`}>{pm(t.rows[i].amounts[k])}</td>)}
+                      <td className="c">{t.workdays}</td><td className="c">{t.rows[i].daysWorked}</td><td className="r">{t.rows[i].allUnits || "-"}</td>
                       <td className="r m">{pm(t.rows[i].total)}</td>
                     </tr>
                   ))}
                   <tr>{Array.from({ length: NC - 1 }, (_, i) => <td key={i} />)}<td className="m" /></tr>
                   <tr className="b">
-                    <td colSpan={4 + D.length * 2} />
+                    <td colSpan={5 + D.length * 2} />
                     {K.map((k) => <td key={`u${k}`} className={`r ${rk(k)}`}>{t.units[k] || "-"}</td>)}
                     {K.map((k) => <td key={`a${k}`} className={`r ${rk(k)}`}>{pm(t.amounts[k])}</td>)}
+                    <td /><td className="c">{t.daysWorked}</td><td className="r">{t.allUnits || "-"}</td>
                     <td className="r">{pm(t.labour)}</td>
                   </tr>
                   {j.expenses.map((x, i) => (
