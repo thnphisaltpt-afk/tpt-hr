@@ -50,6 +50,16 @@ function Get-JsonFromZip([string]$Zip) {
         } finally { $z.Dispose() }
     } catch { return $null }
 }
+# Stop the system and anything else running from this folder's node_modules (postgres.exe, node.exe), so its files can be replaced.
+function Stop-FromFolder {
+    & (Join-Path $PSScriptRoot 'stop-hr.ps1') | Out-Null
+    $nm = (Join-Path $root 'node_modules') + '\'
+    Get-Process -ErrorAction SilentlyContinue | Where-Object { try { $_.Path -and $_.Path.StartsWith($nm, [StringComparison]::OrdinalIgnoreCase) } catch { $false } } | Stop-Process -Force -ErrorAction SilentlyContinue
+    # node.exe itself lives in Program Files, but this system's web server (port 3020) loads native files from
+    # node_modules. Other programs on the machine (another Next app on another port) are left alone.
+    Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" -ErrorAction SilentlyContinue | Where-Object { $c = "$($_.CommandLine)"; $c.IndexOf($root, [StringComparison]::OrdinalIgnoreCase) -ge 0 -or ($c -match 'next[\\/]dist[\\/]bin[\\/]next' -and $c -match "-p\s+$webPort\b") } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    Start-Sleep -Seconds 2
+}
 function Get-LanIps { try { [Net.Dns]::GetHostAddresses([Net.Dns]::GetHostName()) | Where-Object { $_.AddressFamily -eq 'InterNetwork' -and -not $_.ToString().StartsWith('127.') -and -not $_.ToString().StartsWith('169.254.') } | ForEach-Object { $_.ToString() } } catch { @() } }
 
 try {
@@ -119,7 +129,16 @@ try {
     $hash = (Get-FileHash -LiteralPath 'package-lock.json').Hash
     if (!(Test-Path $stamp) -or ((Get-Content $stamp -Raw).Trim() -ne $hash) -or !(Test-Path $pgCtl) -or !(Test-Path 'node_modules\next\dist\bin\next')) {
         Say '[1/5] กำลังติดตั้งแพ็กเกจ (ครั้งแรกต้องต่ออินเทอร์เน็ต ใช้เวลาหลายนาที)' 'Cyan'
-        Invoke-Required $npm @('ci', '--no-audit', '--no-fund')
+        # npm ci replaces node_modules: nothing may still run from it (the database's postgres.exe locks its DLLs).
+        Stop-FromFolder
+        try { Invoke-Required $npm @('ci', '--no-audit', '--no-fund') }
+        catch {
+            # Antivirus or a slow-to-exit process can still hold a file: wait, stop everything again, retry once.
+            Say '      ไฟล์บางไฟล์ยังถูกใช้งานอยู่ กำลังลองใหม่อีกครั้ง' 'Yellow'
+            Start-Sleep -Seconds 8
+            Stop-FromFolder
+            Invoke-Required $npm @('ci', '--no-audit', '--no-fund')
+        }
         Set-Content -LiteralPath $stamp -Value $hash -Encoding Ascii
     }
     # exFAT drives: newer Node reports EISDIR from readlink() on plain files, which stops Next; this remaps it.
