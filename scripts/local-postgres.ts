@@ -3,7 +3,7 @@ import path from "node:path";
 
 /**
  * Starts a local PostgreSQL for development when Docker or a system install is not available.
- * Data lives in ./.pgdata. Connection: postgresql://postgres:postgres@localhost:5432/equipmanage
+ * Data lives in ./.pgdata. Connection: postgresql://postgres:postgres@localhost:5432/tpthr
  */
 async function main() {
   const port = Number(process.env.LOCAL_PG_PORT ?? 5432);
@@ -24,11 +24,11 @@ async function main() {
   }
   await pg.start();
   try {
-    await pg.createDatabase("equipmanage");
+    await pg.createDatabase(process.env.LOCAL_PG_DB ?? "tpthr");
   } catch {
     /* already exists */
   }
-  console.log(`PostgreSQL running: postgresql://postgres:postgres@localhost:${port}/equipmanage  (Ctrl+C to stop)`);
+  console.log(`PostgreSQL running: postgresql://postgres:postgres@localhost:${port}/${process.env.LOCAL_PG_DB ?? "tpthr"}  (Ctrl+C to stop)`);
   const stop = async () => {
     await pg.stop();
     process.exit(0);

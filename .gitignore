@@ -18,3 +18,7 @@ hr-data.json
 hr-data*.json
 *.pfx
 import-report-*.json
+
+# Windows launcher runtime (database files, uploads, backups, logs)
+hr-runtime/
+.next-hr/

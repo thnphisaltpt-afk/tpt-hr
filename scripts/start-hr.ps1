@@ -1,0 +1,142 @@
+﻿# TPT HR launcher for the main Windows machine.
+#   First run: installs packages, creates the database, offers to import C:\HR\hr-data.json from the old system,
+#   creates the administrator if there is none, builds the app, puts icons on the desktop.
+#   Every run: starts the database and the web server in the background (the window may be closed) and opens
+#   the browser. Already running: just opens the browser.
+#   -Quiet: no questions and no browser (used by the auto-start task at logon).
+param([switch]$Quiet)
+
+$ErrorActionPreference = 'Stop'
+$root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+$runtime = Join-Path $root 'hr-runtime'
+$webPort = 3020
+$dbPort = 5453
+$url = "http://localhost:$webPort"
+$pgCtl = Join-Path $root 'node_modules\@embedded-postgres\windows-x64\native\bin\pg_ctl.exe'
+Set-Location -LiteralPath $root
+[void][IO.Directory]::CreateDirectory($runtime)
+$log = Join-Path $runtime 'launcher.log'
+function Say([string]$t, [string]$c = 'Gray') { if (!$Quiet) { Write-Host $t -ForegroundColor $c }; Add-Content -LiteralPath $log -Value "$(Get-Date -Format s)  $t" -Encoding UTF8 }
+
+function Invoke-Required([string]$Program, [string[]]$Arguments) {
+    & $Program @Arguments
+    if ($LASTEXITCODE -ne 0) { throw "คำสั่งไม่สำเร็จ (exit $LASTEXITCODE): $([IO.Path]::GetFileName($Program)) $($Arguments -join ' ')" }
+}
+function Test-Web { try { (Invoke-WebRequest -Uri "$url/login" -UseBasicParsing -TimeoutSec 3).StatusCode -eq 200 } catch { $false } }
+function Test-Port([int]$p) { $c = New-Object Net.Sockets.TcpClient; try { $c.Connect('127.0.0.1', $p); $true } catch { $false } finally { $c.Close() } }
+function Wait-Until([scriptblock]$Probe, [int]$Seconds, [string]$What, [string]$ErrLog) {
+    $t = [Diagnostics.Stopwatch]::StartNew()
+    while ($t.Elapsed.TotalSeconds -lt $Seconds) { if (& $Probe) { return }; Start-Sleep -Seconds 1 }
+    throw "$What ไม่เริ่มทำงานภายในเวลาที่กำหนด ดูรายละเอียดที่ $ErrLog"
+}
+function Get-LanIps { try { [Net.Dns]::GetHostAddresses([Net.Dns]::GetHostName()) | Where-Object { $_.AddressFamily -eq 'InterNetwork' -and -not $_.ToString().StartsWith('127.') -and -not $_.ToString().StartsWith('169.254.') } | ForEach-Object { $_.ToString() } } catch { @() } }
+
+try {
+    if (Test-Web) {
+        Say "ระบบ HR ทำงานอยู่แล้ว: $url" 'Green'
+        if (!$Quiet) { Start-Process "$url/login" }
+        exit 0
+    }
+
+    $node = (Get-Command node.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+    $npm = (Get-Command npm.cmd -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+    if (!$node -or !$npm) { throw 'ยังไม่ได้ติดตั้ง Node.js — ดาวน์โหลดรุ่น LTS (20 ขึ้นไป) จาก https://nodejs.org ติดตั้ง แล้วเปิดไฟล์นี้ใหม่' }
+    $nv = & $node --version
+    if ($nv -notmatch '^v(\d+)\.' -or [int]$Matches[1] -lt 20) { throw "Node.js รุ่น $nv เก่าเกินไป ต้องเป็นรุ่น 20 ขึ้นไป (ดาวน์โหลดจาก https://nodejs.org)" }
+
+    $env:LOCAL_PG_PORT = "$dbPort"
+    $env:LOCAL_PG_DB = 'tpthr'
+    $env:DATABASE_URL = "postgresql://postgres:postgres@127.0.0.1:$dbPort/tpthr?schema=public"
+    $env:UPLOAD_DIR = Join-Path $runtime 'uploads'
+    $env:BACKUP_DIR = Join-Path $runtime 'backups'
+    $env:COOKIE_SECURE = 'false'
+    $env:NEXT_DIST_DIR = '.next-hr'
+    $env:NODE_OPTIONS = '--require ./scripts/exfat-readlink-fix.cjs'
+    Remove-Item Env:NODE_ENV -ErrorAction SilentlyContinue
+
+    # 1. Packages (again only when package-lock.json changes).
+    $stamp = Join-Path $runtime 'dependencies.sha256'
+    $hash = (Get-FileHash -LiteralPath 'package-lock.json').Hash
+    if (!(Test-Path $stamp) -or ((Get-Content $stamp -Raw).Trim() -ne $hash) -or !(Test-Path $pgCtl) -or !(Test-Path 'node_modules\next\dist\bin\next')) {
+        Say '[1/5] กำลังติดตั้งแพ็กเกจ (ครั้งแรกต้องต่ออินเทอร์เน็ต ใช้เวลาหลายนาที)' 'Cyan'
+        Invoke-Required $npm @('ci', '--no-audit', '--no-fund')
+        Set-Content -LiteralPath $stamp -Value $hash -Encoding Ascii
+    }
+
+    # 2. Database (its own PostgreSQL in .pgdata, port 5453, only reachable from this machine).
+    if (!(Test-Port $dbPort)) {
+        Say '[2/5] กำลังเปิดฐานข้อมูล' 'Cyan'
+        $dbLog = Join-Path $runtime 'postgres.log'; $dbErr = Join-Path $runtime 'postgres-error.log'
+        $pg = Start-Process -FilePath $node -ArgumentList @('node_modules/tsx/dist/cli.mjs', 'scripts/local-postgres.ts') -WorkingDirectory $root -RedirectStandardOutput $dbLog -RedirectStandardError $dbErr -PassThru -WindowStyle Hidden
+        Set-Content -LiteralPath (Join-Path $runtime 'postgres.pid') -Value $pg.Id -Encoding Ascii
+        Wait-Until { [bool](Select-String -LiteralPath $dbLog -SimpleMatch 'PostgreSQL running:' -Quiet -ErrorAction SilentlyContinue) } 150 'ฐานข้อมูล' $dbErr
+    }
+    Invoke-Required $npm @('run', 'db:deploy')
+
+    # 3. First run: bring the old system's data over, and make sure someone can sign in.
+    $state = "$(& $node 'scripts/hr-status.cjs' | Select-Object -Last 1)".Trim().Split(' ')
+    if ($LASTEXITCODE -ne 0 -or $state.Count -lt 2) { throw 'อ่านสถานะฐานข้อมูลไม่ได้' }
+    $old = 'C:\HR\hr-data.json'
+    if ([int]$state[0] -eq 0 -and (Test-Path $old) -and !$Quiet) {
+        Say "[3/5] พบข้อมูลระบบ HR เดิมที่ $old" 'Cyan'
+        Write-Host '      ควรปิดหน้าต่างเซิร์ฟเวอร์ HR เดิม (START-HR-SERVER) ก่อน เพื่อไม่ให้มีใครบันทึกระหว่างคัดลอก' -ForegroundColor Yellow
+        $a = Read-Host '      นำเข้าข้อมูลเดิมทั้งหมด (พนักงาน เวลา ลา บัญชีผู้ใช้ บัตร QR) เลยไหม? (y = ใช่ / n = ไม่)'
+        if ($a -match '^[yYใ]') {
+            $copy = Join-Path $runtime ("hr-data-" + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.json')
+            Copy-Item -LiteralPath $old -Destination $copy
+            Invoke-Required $node @('node_modules/tsx/dist/cli.mjs', 'scripts/import-legacy.ts', $copy)
+            Say '      นำเข้าเรียบร้อย — ทุกคนเข้าระบบด้วยชื่อผู้ใช้และรหัสผ่านเดิมได้' 'Green'
+            $state = "$(& $node 'scripts/hr-status.cjs' | Select-Object -Last 1)".Trim().Split(' ')
+        }
+    }
+    if ($state[1] -eq 'no') {
+        if ($Quiet) { throw 'ยังไม่มีผู้ดูแลระบบ — เปิดจากไอคอนบนเดสก์ท็อปหนึ่งครั้งเพื่อสร้างบัญชี' }
+        Say '[3/5] สร้างบัญชีผู้ดูแลระบบ' 'Cyan'
+        $env:ADMIN_USERNAME = Read-Host '      ชื่อผู้ใช้ [admin]'
+        if (!$env:ADMIN_USERNAME) { $env:ADMIN_USERNAME = 'admin' }
+        $secret = Read-Host '      รหัสผ่าน (อย่างน้อย 8 ตัว มีทั้งตัวอักษรและตัวเลข)' -AsSecureString
+        $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secret)
+        try { $env:ADMIN_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr); Invoke-Required $npm @('run', 'create-admin') }
+        finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr); Remove-Item Env:ADMIN_PASSWORD, Env:ADMIN_USERNAME -ErrorAction SilentlyContinue }
+    }
+
+    # 4. Build again whenever the program files changed (after an update).
+    $src = (Get-ChildItem -LiteralPath (Join-Path $root 'src'), (Join-Path $root 'prisma') -Recurse -File | Measure-Object -Property LastWriteTimeUtc -Maximum).Maximum.Ticks
+    $buildStamp = Join-Path $runtime 'build.stamp'
+    if (!(Test-Path '.next-hr\BUILD_ID') -or !(Test-Path $buildStamp) -or ((Get-Content $buildStamp -Raw).Trim() -ne "$src")) {
+        Say '[4/5] กำลังเตรียมโปรแกรม (build) ใช้เวลาสักครู่' 'Cyan'
+        Invoke-Required $npm @('run', 'build')
+        Set-Content -LiteralPath $buildStamp -Value "$src" -Encoding Ascii
+    }
+
+    # 5. Web server on every network card, so other PCs and phones on the LAN can open it.
+    Say '[5/5] กำลังเปิดระบบ HR' 'Cyan'
+    $webLog = Join-Path $runtime 'web.log'; $webErr = Join-Path $runtime 'web-error.log'
+    $web = Start-Process -FilePath $node -ArgumentList @('node_modules/next/dist/bin/next', 'start', '-H', '0.0.0.0', '-p', "$webPort") -WorkingDirectory $root -RedirectStandardOutput $webLog -RedirectStandardError $webErr -PassThru -WindowStyle Hidden
+    Set-Content -LiteralPath (Join-Path $runtime 'web.pid') -Value $web.Id -Encoding Ascii
+    Wait-Until { Test-Web } 120 'เว็บของระบบ HR' $webErr
+
+    $desk = [Environment]::GetFolderPath('Desktop')
+    if (!(Test-Path (Join-Path $desk 'ระบบ HR TPT.lnk'))) { & (Join-Path $PSScriptRoot 'create-shortcuts.ps1') | Out-Null }
+    if (!$Quiet) {
+        Write-Host ''
+        Write-Host '=============================================' -ForegroundColor Green
+        Write-Host '  ระบบ HR TPT เปิดแล้ว' -ForegroundColor Green
+        Write-Host "  เครื่องนี้:            $url"
+        foreach ($ip in (Get-LanIps)) { Write-Host "  เครื่องอื่น/มือถือ:   http://${ip}:$webPort" -ForegroundColor Green }
+        Write-Host '  ปิดหน้าต่างนี้ได้ ระบบยังทำงานต่อ (ปิดระบบด้วยไอคอน "ปิดระบบ HR")'
+        Write-Host '=============================================' -ForegroundColor Green
+        if (!(Test-Path (Join-Path $runtime 'autostart-asked'))) {
+            $a = Read-Host 'ให้เปิดระบบ HR อัตโนมัติทุกครั้งที่เข้าเครื่องนี้ไหม? (y = ใช่ / n = ไม่)'
+            if ($a -match '^[yYใ]') { & (Join-Path $PSScriptRoot 'autostart.ps1') }
+            Set-Content -LiteralPath (Join-Path $runtime 'autostart-asked') -Value 'asked' -Encoding Ascii
+        }
+        Start-Process "$url/login"
+        Start-Sleep -Seconds 3
+    }
+    Say "running $url"
+} catch {
+    Say $_.Exception.Message 'Red'
+    if (!$Quiet) { Read-Host 'กด Enter เพื่อปิดหน้าต่างนี้' }
+    exit 1
+}
