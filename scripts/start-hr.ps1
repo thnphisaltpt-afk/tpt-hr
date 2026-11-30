@@ -70,9 +70,19 @@ try {
         exit 0
     }
     if (Test-Web) {
-        Say "ระบบ HR ทำงานอยู่แล้ว: $url" 'Green'
-        if (!$Quiet) { Start-Process "$url/login" }
-        exit 0
+        # Running already. If the files here are a newer version (a zip extracted over the folder while the old one
+        # was still running), stop the old one and carry on so the new version is installed and started.
+        $want = if ((Get-Content -LiteralPath (Join-Path $root 'src\lib\version.ts') -Raw -Encoding UTF8) -match 'version:\s*"([^"]+)"') { $Matches[1] } else { '' }
+        $have = try { (Invoke-RestMethod -Uri "$url/api/version" -TimeoutSec 5).version } catch { '' }
+        if ($want -and $have -ne $want) {
+            Say "ระบบที่เปิดอยู่เป็นรุ่น $(if ($have) { $have } else { 'เก่า' }) แต่ไฟล์ในโฟลเดอร์เป็นรุ่น $want — กำลังปิดรุ่นเก่าเพื่อเปิดรุ่นใหม่" 'Yellow'
+            & (Join-Path $PSScriptRoot 'stop-hr.ps1') | Out-Null
+            Start-Sleep -Seconds 2
+        } else {
+            Say "ระบบ HR ทำงานอยู่แล้ว (รุ่น $have): $url" 'Green'
+            if (!$Quiet) { Start-Process "$url/login" }
+            exit 0
+        }
     }
 
     $node = (Get-Command node.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
