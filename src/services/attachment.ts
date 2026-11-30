@@ -66,7 +66,8 @@ export async function getAttachmentForRead(actor: Actor, id: string) {
   const rule = RULES[att.module as Module];
   if (!rule) throw notFound("ไฟล์แนบ");
   if (rule.read && !can(actor, rule.read)) {
-    const employeePhoto = att.module === "employee" && att.kind === "photo" && can(actor, "employee:read");
+    // Employee photos also appear in the org chart, so anyone who may see the chart may see them.
+    const employeePhoto = att.module === "employee" && att.kind === "photo" && (can(actor, "employee:read") || can(actor, "org:read"));
     const own = att.module === "employee" && !!(await prisma.employee.findFirst({ where: { id: att.refId ?? "", userId: actor.id }, select: { id: true } }));
     if (!employeePhoto && !own) throw forbidden("ดูไฟล์นี้");
   }

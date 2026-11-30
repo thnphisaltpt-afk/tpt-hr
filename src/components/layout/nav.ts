@@ -64,7 +64,7 @@ export const NAV: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", description: "ภาพรวมคนมาทำงาน การลา OT และค่าแรง", icon: "dashboard", group: "work" },
 
   { href: "/employees", label: "แฟ้มพนักงาน", description: "ข้อมูลพนักงาน บัตร QR และเอกสารประจำตัว", icon: "users", group: "people", permission: "employee:read" },
-  { href: "/org-chart", label: "ผังองค์กร", description: "ผังบริหาร ผัง จป. และผังนักศึกษาฝึกงาน", icon: "org", group: "people", permission: "org:read", plannedIn: "P7" },
+  { href: "/org-chart", label: "ผังองค์กร", description: "ผังบริหาร ผัง จป. และผังนักศึกษาฝึกงาน", icon: "org", group: "people", permission: "org:read" },
   { href: "/training", label: "อบรม & ใบเซอร์", description: "ประวัติการอบรม ใบเซอร์ และวันหมดอายุ", icon: "award", group: "people", permission: "training:read", plannedIn: "P7" },
 
   { href: "/time", label: "ลงเวลา", description: "ลงเวลาเข้า-ออกงานด้วย GPS และสรุปคนมาทำงานรายวัน", icon: "pin", group: "time", permission: "time:clock_self" },
