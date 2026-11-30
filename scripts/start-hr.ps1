@@ -35,9 +35,18 @@ try {
     # OneDrive/Google Drive/Dropbox lock files while they sync (npm fails with EPERM) and would copy the live
     # database files back and forth, which can corrupt them. The system must live in a plain local folder.
     if ($root -match '\\(OneDrive|Google Drive|GoogleDrive|Dropbox|iCloudDrive)( - [^\\]+)?\\') {
-        throw ("โฟลเดอร์นี้อยู่ใน OneDrive/Cloud ($root) ซึ่งล็อกไฟล์ระหว่างซิงก์และอาจทำให้ฐานข้อมูลเสียหาย`n" +
-            "ให้ย้ายโฟลเดอร์ TPT-HR ไปไว้ที่ C:\TPT-HR (คลิกขวา > ตัด แล้ววางใน C:\) จากนั้นดับเบิลคลิก ติดตั้งและเปิดระบบ HR.bat ในที่ใหม่`n" +
-            "(ถ้ามีโฟลเดอร์ node_modules ค้างอยู่ ลบทิ้งได้เลย)")
+        # Move the program to a plain local folder by itself and carry on from there (packages, database and
+        # runtime files are left behind: they are made fresh in the new place).
+        $target = 'C:\TPT-HR'
+        Say "โฟลเดอร์นี้อยู่ใน OneDrive/Cloud ซึ่งล็อกไฟล์ระหว่างซิงก์และอาจทำให้ฐานข้อมูลเสียหาย — กำลังย้ายโปรแกรมไปที่ $target ให้อัตโนมัติ" 'Yellow'
+        [void][IO.Directory]::CreateDirectory($target)
+        & robocopy.exe $root $target /E /NFL /NDL /NJH /NJS /NP /XD node_modules .pgdata hr-runtime .next .next-hr .next-verify | Out-Null
+        if ($LASTEXITCODE -ge 8) { throw "ย้ายไปที่ $target ไม่สำเร็จ (robocopy $LASTEXITCODE) — ลองคัดลอกโฟลเดอร์ TPT-HR ไปไว้ที่ C:\ เอง" }
+        Say "ย้ายแล้ว ต่อจากนี้ระบบอยู่ที่ $target — ลบโฟลเดอร์เดิมใน OneDrive ทิ้งได้ภายหลัง" 'Green'
+        $args2 = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $target 'scripts\start-hr.ps1'))
+        if ($Quiet) { $args2 += '-Quiet' }
+        Start-Process -FilePath "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -ArgumentList $args2 -WorkingDirectory $target
+        exit 0
     }
     if (Test-Web) {
         Say "ระบบ HR ทำงานอยู่แล้ว: $url" 'Green'
@@ -98,9 +107,22 @@ try {
     # 3. First run: bring the old system's data over, and make sure someone can sign in.
     $state = "$(& $node 'scripts/hr-status.cjs' | Select-Object -Last 1)".Trim().Split(' ')
     if ($LASTEXITCODE -ne 0 -or $state.Count -lt 2) { throw 'อ่านสถานะฐานข้อมูลไม่ได้' }
-    $old = 'C:\HR\hr-data.json'
-    if ([int]$state[0] -eq 0 -and (Test-Path $old) -and !$Quiet) {
-        Say "[3/5] พบข้อมูลระบบ HR เดิมที่ $old" 'Cyan'
+    $old = $null
+    if ([int]$state[0] -eq 0 -and !$Quiet) {
+        # Where the old single-file HR app keeps its data: C:\HR by its own guide, else look in the usual places
+        # (Desktop, OneDrive, Documents, D:\) up to two folders deep, newest first.
+        $roots = @('C:\HR', 'D:\HR', [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('MyDocuments'), (Join-Path $env:USERPROFILE 'OneDrive'), (Join-Path $env:USERPROFILE 'Desktop'), 'C:\', 'D:\') | Where-Object { $_ -and (Test-Path $_) } | Select-Object -Unique
+        $found = foreach ($r in $roots) { Get-ChildItem -LiteralPath $r -Filter 'hr-data.json' -File -Recurse -Depth 2 -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notlike "$root*" -and $_.Length -gt 1000 } }
+        $old = ($found | Sort-Object LastWriteTime -Descending | Select-Object -First 1).FullName
+        if (!$old) {
+            Write-Host ''
+            Write-Host '      ไม่พบไฟล์ hr-data.json ของระบบ HR เดิม' -ForegroundColor Yellow
+            $p = (Read-Host '      ลากไฟล์ hr-data.json มาวางในหน้าต่างนี้แล้วกด Enter (หรือกด Enter เฉย ๆ เพื่อข้าม)').Trim().Trim('"')
+            if ($p -and (Test-Path -LiteralPath $p)) { $old = $p }
+        }
+    }
+    if ($old -and !$Quiet) {
+        Say "[3/5] พบข้อมูลระบบ HR เดิมที่ $old (แก้ไขล่าสุด $((Get-Item -LiteralPath $old).LastWriteTime))" 'Cyan'
         Write-Host '      ควรปิดหน้าต่างเซิร์ฟเวอร์ HR เดิม (START-HR-SERVER) ก่อน เพื่อไม่ให้มีใครบันทึกระหว่างคัดลอก' -ForegroundColor Yellow
         $a = Read-Host '      นำเข้าข้อมูลเดิมทั้งหมด (พนักงาน เวลา ลา บัญชีผู้ใช้ บัตร QR) เลยไหม? (y = ใช่ / n = ไม่)'
         if ($a -match '^[yYใ]') {
