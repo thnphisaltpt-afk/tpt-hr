@@ -40,6 +40,19 @@ try {
 
     $node = (Get-Command node.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
     $npm = (Get-Command npm.cmd -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+    # No Node.js yet: install the LTS with winget (built into Windows 10/11), then read PATH again.
+    if ((!$node -or !$npm) -and !$Quiet -and (Get-Command winget.exe -ErrorAction SilentlyContinue)) {
+        Say 'เครื่องนี้ยังไม่มี Node.js ซึ่งระบบ HR ต้องใช้' 'Yellow'
+        $a = Read-Host 'ติดตั้ง Node.js ให้อัตโนมัติเลยไหม? (y = ใช่ / n = ไม่)'
+        if ($a -match '^[yYใ]') {
+            Say '[0/5] กำลังติดตั้ง Node.js (อาจมีหน้าต่างขออนุญาต ให้กด Yes)' 'Cyan'
+            & winget.exe install --id OpenJS.NodeJS.LTS -e --silent --accept-package-agreements --accept-source-agreements
+            $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+            foreach ($d in @("$env:ProgramFiles\nodejs", "$env:LOCALAPPDATA\Programs\nodejs")) { if (Test-Path (Join-Path $d 'node.exe')) { $env:Path = "$d;$env:Path" } }
+            $node = (Get-Command node.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+            $npm = (Get-Command npm.cmd -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+        }
+    }
     if (!$node -or !$npm) { throw 'ยังไม่ได้ติดตั้ง Node.js — ดาวน์โหลดรุ่น LTS (20 ขึ้นไป) จาก https://nodejs.org ติดตั้ง แล้วเปิดไฟล์นี้ใหม่' }
     $nv = & $node --version
     if ($nv -notmatch '^v(\d+)\.' -or [int]$Matches[1] -lt 20) { throw "Node.js รุ่น $nv เก่าเกินไป ต้องเป็นรุ่น 20 ขึ้นไป (ดาวน์โหลดจาก https://nodejs.org)" }
