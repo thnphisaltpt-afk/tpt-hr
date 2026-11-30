@@ -137,6 +137,9 @@ try {
         $roots = @('C:\HR', 'D:\HR', [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('MyDocuments'), $downloads, (Join-Path $env:USERPROFILE 'OneDrive'), (Join-Path $env:USERPROFILE 'Desktop'), 'C:\', 'D:\') | Where-Object { $_ -and (Test-Path $_) } | Select-Object -Unique
         $found = foreach ($r in $roots) { Get-ChildItem -LiteralPath $r -Filter 'hr-data.json' -File -Recurse -Depth 2 -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notlike "$root*" -and $_.Length -gt 1000 } }
         $old = ($found | Sort-Object LastWriteTime -Descending | Select-Object -First 1).FullName
+        # Simplest of all: hr-data.json put next to this installer wins over anything found elsewhere.
+        $here = Join-Path $root 'hr-data.json'
+        if (Test-Path -LiteralPath $here) { $old = $here }
         if (!$old) {
             # Only a zip of the old program (e.g. HR-program-*.zip in Downloads)? Take hr-data.json out of the newest one.
             $zips = foreach ($r in $roots | Where-Object { $_ -notmatch '^[A-Z]:\\$' }) { Get-ChildItem -LiteralPath $r -Filter '*.zip' -File -Recurse -Depth 2 -ErrorAction SilentlyContinue }
