@@ -379,6 +379,7 @@ export async function importLegacy(file: string, opts: { dryRun?: boolean; repor
               multipliers: (j.mul ?? {}) as Prisma.InputJsonValue,
               rows: (j.rows ?? []) as Prisma.InputJsonValue,
               expenses: (j.exp ?? []) as Prisma.InputJsonValue,
+              dayOverrides: (j.hd ?? {}) as Prisma.InputJsonValue,
             },
           });
 

@@ -462,6 +462,9 @@ model JobWageSheet {
   multipliers Json
   rows        Json
   expenses    Json
+  /// Days marked by hand: { "2026-11-15": true (holiday) | false (workday) }, overriding the calendar.
+  dayOverrides Json    @default("{}") @map("day_overrides")
+  updatedById String?  @map("updated_by_id")
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
