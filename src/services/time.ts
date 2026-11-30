@@ -38,7 +38,8 @@ export async function siteFor(db: Tx | typeof prisma, employee: Pick<Employee, "
     const s = await db.site.findUnique({ where: { id: employee.siteId } });
     if (s) return s;
   }
-  return db.site.findFirst({ where: { isActive: true }, orderBy: { code: "asc" } });
+  // Like the old app (its first site in the list), not alphabetical.
+  return db.site.findFirst({ where: { isActive: true }, orderBy: { createdAt: "asc" } });
 }
 
 export const rulesOf = (s: Site | null): SiteRules => ({ startTime: s?.startTime ?? "08:00", endTime: s?.endTime ?? "16:45", graceMinutes: s?.graceMinutes ?? 15 });

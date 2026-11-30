@@ -184,14 +184,17 @@ model Employee {
   fullName       String           @map("full_name")
   nickname       String?
   position       String?
-  /// Second position shown on the org chart (old "posA").
+  /// Second position title (not used by the old app's data; kept for the org chart).
   positionAlt    String?          @map("position_alt")
   departmentId   String?          @map("department_id")
   siteId         String?          @map("site_id")
   payType        PayType          @map("pay_type")
   /// Monthly salary (MONTHLY) or wage per day (DAILY), baht.
   payRate        Decimal          @map("pay_rate") @db.Decimal(14, 2)
+  /// Allowance per month (เบี้ยเลี้ยง), baht.
   allowance      Decimal          @default(0) @db.Decimal(14, 2)
+  /// Position allowance per month (ค่าตำแหน่ง; old "posA"), baht. Paid with the allowance, shown on its own line.
+  positionAllowance Decimal       @default(0) @map("position_allowance") @db.Decimal(14, 2)
   /// Diligence allowance (เบี้ยขยัน).
   diligence      Decimal          @default(0) @db.Decimal(14, 2)
   noSocialSecurity Boolean        @default(false) @map("no_social_security")

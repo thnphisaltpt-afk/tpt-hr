@@ -33,6 +33,7 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
           payType: e.payType,
           payRate: e.payRate ?? "0",
           allowance: e.allowance ?? "0",
+          positionAllowance: e.positionAllowance ?? "0",
           diligence: e.diligence ?? "0",
           noSocialSecurity: e.noSocialSecurity,
           nationalId: e.nationalId ?? "",

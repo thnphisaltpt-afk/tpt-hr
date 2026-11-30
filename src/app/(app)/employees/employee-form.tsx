@@ -19,6 +19,7 @@ export interface EmployeeFormValues {
   payType: "MONTHLY" | "DAILY";
   payRate: string;
   allowance: string;
+  positionAllowance: string;
   diligence: string;
   noSocialSecurity: boolean;
   nationalId: string;
@@ -45,7 +46,7 @@ export function EmployeeForm({ id, initial, departments, sites, sensitive }: { i
     setBusy(true);
     setErrors({});
     try {
-      const body = { ...v, payRate: Number(v.payRate || 0), allowance: Number(v.allowance || 0), diligence: Number(v.diligence || 0) };
+      const body = { ...v, payRate: Number(v.payRate || 0), allowance: Number(v.allowance || 0), positionAllowance: Number(v.positionAllowance || 0), diligence: Number(v.diligence || 0) };
       const r = await apiFetch<{ id: string; code?: string }>(id ? `/api/employees/${id}` : "/api/employees", { method: id ? "PUT" : "POST", body });
       toast({ title: id ? "บันทึกแล้ว" : `เพิ่มพนักงาน ${r.code ?? ""} แล้ว`, tone: "success" });
       router.push(`/employees/${r.id}`);
@@ -103,7 +104,6 @@ export function EmployeeForm({ id, initial, departments, sites, sensitive }: { i
         "2. งาน",
         <>
           {text("position", "ตำแหน่ง")}
-          {text("positionAlt", "ตำแหน่งที่สอง (ผังองค์กร)")}
           {select("departmentId", "แผนก", departments)}
           {select("siteId", "ไซต์ประจำ", sites)}
         </>,
@@ -118,8 +118,9 @@ export function EmployeeForm({ id, initial, departments, sites, sensitive }: { i
             </select>
           </FormField>
           {text("payRate", v.payType === "MONTHLY" ? "เงินเดือน (บาท)" : "ค่าจ้างต่อวัน (บาท)", { required: true, inputMode: "decimal" })}
-          {text("allowance", "ค่าตำแหน่ง (บาท/เดือน)", { inputMode: "decimal" })}
-          {text("diligence", "เบี้ยขยัน (บาท/เดือน)", { inputMode: "decimal" })}
+          {text("allowance", "เบี้ยเลี้ยง (บาท/เดือน)", { inputMode: "decimal" })}
+          {text("positionAllowance", "ค่าตำแหน่ง (บาท/เดือน)", { inputMode: "decimal" })}
+          {text("diligence", "เบี้ยขยัน (บาท/เดือน)", { inputMode: "decimal", hint: "รายเดือน: จ่ายเมื่อเดือนนั้นไม่มาสาย" })}
           <label className="flex items-center gap-2 text-sm sm:col-span-2">
             <input type="checkbox" checked={v.noSocialSecurity} onChange={(e) => setV((x) => ({ ...x, noSocialSecurity: e.target.checked }))} />
             ไม่เข้าประกันสังคม (เช่น นักศึกษาฝึกงาน)

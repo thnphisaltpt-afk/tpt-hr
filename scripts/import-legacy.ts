@@ -200,7 +200,8 @@ export async function importLegacy(file: string, opts: { dryRun?: boolean; repor
               fullName: e.name.trim(),
               nickname: text(e.nick),
               position: text(e.pos) === "-" ? null : text(e.pos),
-              positionAlt: e.posA == null || e.posA === "" ? null : String(e.posA),
+              // "posA" in the old app is the position allowance in baht (ค่าตำแหน่ง), not a second title.
+              positionAllowance: num(e.posA),
               departmentId: e.dept ? (dept.get(e.dept.trim()) ?? null) : null,
               siteId: e.site ? (site.get(e.site)?.id ?? null) : null,
               payType: e.type === "M" ? "MONTHLY" : "DAILY",

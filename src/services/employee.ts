@@ -29,6 +29,7 @@ export const employeeSchema = z.object({
   payType: z.enum(["MONTHLY", "DAILY"]),
   payRate: money,
   allowance: money.default(0),
+  positionAllowance: money.default(0),
   diligence: money.default(0),
   noSocialSecurity: z.boolean().default(false),
   nationalId: z.preprocess((v) => (v === "" ? null : typeof v === "string" ? v.replace(/[\s-]/g, "") : v), z.string().regex(/^\d{13}$/, "เลขบัตรประชาชนต้องเป็นตัวเลข 13 หลัก").nullable().optional()),
@@ -40,7 +41,7 @@ export const employeeSchema = z.object({
 
 /** Fields only employee:read_sensitive (or the employee themself) may see or change. */
 const SENSITIVE = ["nationalId", "birthDate", "phone", "address"] as const;
-const PAY = ["payRate", "allowance", "diligence"] as const;
+const PAY = ["payRate", "allowance", "positionAllowance", "diligence"] as const;
 
 function shape(e: Prisma.EmployeeGetPayload<{ include: { department: true; site: true; user: { select: { id: true; username: true } } } }>, actor: Actor) {
   const self = e.userId === actor.id;
@@ -58,6 +59,7 @@ function shape(e: Prisma.EmployeeGetPayload<{ include: { department: true; site:
     payType: e.payType,
     payRate: pay ? e.payRate.toString() : null,
     allowance: pay ? e.allowance.toString() : null,
+    positionAllowance: pay ? e.positionAllowance.toString() : null,
     diligence: pay ? e.diligence.toString() : null,
     noSocialSecurity: e.noSocialSecurity,
     nationalId: sensitive ? e.nationalId : null,
@@ -122,6 +124,7 @@ function toData(d: z.infer<typeof employeeSchema>) {
     payType: d.payType,
     payRate: new Prisma.Decimal(d.payRate),
     allowance: new Prisma.Decimal(d.allowance),
+    positionAllowance: new Prisma.Decimal(d.positionAllowance),
     diligence: new Prisma.Decimal(d.diligence),
     noSocialSecurity: d.noSocialSecurity,
     nationalId: d.nationalId ?? null,

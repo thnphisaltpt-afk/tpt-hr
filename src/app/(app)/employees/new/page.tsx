@@ -17,7 +17,7 @@ export default async function NewEmployeePage() {
         departments={opts.departments}
         sites={opts.sites}
         sensitive={can(actor, "employee:read_sensitive")}
-        initial={{ code: "", fullName: "", nickname: "", position: "", positionAlt: "", departmentId: "", siteId: "", payType: "DAILY", payRate: "", allowance: "0", diligence: "0", noSocialSecurity: false, nationalId: "", birthDate: "", phone: "", address: "", hireDate: "" }}
+        initial={{ code: "", fullName: "", nickname: "", position: "", positionAlt: "", departmentId: "", siteId: "", payType: "DAILY", payRate: "", allowance: "0", positionAllowance: "0", diligence: "0", noSocialSecurity: false, nationalId: "", birthDate: "", phone: "", address: "", hireDate: "" }}
       />
     </>
   );

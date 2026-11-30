@@ -86,14 +86,14 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
             <Section index={1} title="ข้อมูลการทำงาน">
               <DefinitionGrid
                 items={[
-                  { label: "ตำแหน่ง", value: [e.position, e.positionAlt].filter(Boolean).join(" / ") || "-" },
+                  { label: "ตำแหน่ง", value: e.position || "-" },
                   { label: "แผนก", value: e.department?.name ?? "-" },
                   { label: "ไซต์ประจำ", value: e.site?.name ?? "-" },
                   { label: "วันเริ่มงาน", value: e.hireDate ? fmtDay(e.hireDate) : "-" },
                   ...(e.canSeePay
                     ? [
                         { label: e.payType === "MONTHLY" ? "เงินเดือน" : "ค่าจ้างต่อวัน", value: `${fmtMoney(e.payRate)} บาท` },
-                        { label: "ค่าตำแหน่ง / เบี้ยขยัน", value: `${fmtMoney(e.allowance)} / ${fmtMoney(e.diligence)} บาท` },
+                        { label: "เบี้ยเลี้ยง / ค่าตำแหน่ง / เบี้ยขยัน", value: `${fmtMoney(e.allowance)} / ${fmtMoney(e.positionAllowance)} / ${fmtMoney(e.diligence)} บาท` },
                       ]
                     : []),
                 ]}
