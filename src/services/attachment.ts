@@ -50,6 +50,7 @@ export async function uploadAttachment(actor: Actor, meta: z.input<typeof upload
       });
       if (module === "employee" && kind === "photo") await tx.employee.update({ where: { id: refId }, data: { photoId: att.id } });
       if (module === "org_node" && kind === "photo") await tx.orgNode.update({ where: { id: refId }, data: { photoId: att.id } });
+      if (module === "training" && kind === "certificate") await tx.trainingRecord.update({ where: { id: refId }, data: { certificateId: att.id } });
       await writeAudit(tx, actor, { action: "CREATE", module: "attachment", refId: att.id, note: `${module}:${refId} ${kind} ${att.fileName}` });
       return att;
     });
@@ -82,6 +83,7 @@ export async function deleteAttachment(actor: Actor, id: string) {
   await inTransaction(async (tx) => {
     await tx.employee.updateMany({ where: { photoId: id }, data: { photoId: null } });
     await tx.orgNode.updateMany({ where: { photoId: id }, data: { photoId: null } });
+    await tx.trainingRecord.updateMany({ where: { certificateId: id }, data: { certificateId: null } });
     await tx.attachment.delete({ where: { id } });
     await writeAudit(tx, actor, { action: "DELETE", module: "attachment", refId: id, note: `${att.module}:${att.refId} ${att.fileName}` });
   });

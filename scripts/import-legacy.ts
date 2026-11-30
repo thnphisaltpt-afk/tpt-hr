@@ -96,7 +96,6 @@ export async function importLegacy(file: string, opts: { dryRun?: boolean; repor
   const notes: string[] = [];
   if (ots.length) notes.push(`มีคำขอ OT ${ots.length} รายการในไฟล์ (สคริปต์รุ่นนี้ยังไม่นำเข้า OT)`);
   if (adv.length) notes.push(`มีเงินเบิก ${adv.length} รายการในไฟล์ (สคริปต์รุ่นนี้ยังไม่นำเข้าเงินเบิก)`);
-  if (trn.length) notes.push(`มีประวัติอบรม ${trn.length} รายการในไฟล์ (สคริปต์รุ่นนี้ยังไม่นำเข้าการอบรม)`);
 
   const prisma = new PrismaClient();
   const written: string[] = [];
@@ -132,7 +131,12 @@ export async function importLegacy(file: string, opts: { dryRun?: boolean; repor
       const f = await store(o.img);
       if (f) orgFiles.set(o.id, f);
     }
-    const expectedFiles = [...empFiles.values()].reduce((n, l) => n + l.length, 0) + orgFiles.size;
+    const trnFiles = new Map<unknown, NonNullable<Awaited<ReturnType<typeof store>>>>();
+    for (const r of trn) {
+      const f = await store(r.img);
+      if (f) trnFiles.set(r.id, f);
+    }
+    const expectedFiles = [...empFiles.values()].reduce((n, l) => n + l.length, 0) + orgFiles.size + trnFiles.size;
 
     const report = await prisma.$transaction(
       async (tx) => {
@@ -344,6 +348,29 @@ export async function importLegacy(file: string, opts: { dryRun?: boolean; repor
         for (const o of org)
           if (o.p && node.has(o.p)) await tx.orgNode.update({ where: { id: node.get(o.id)! }, data: { parentId: node.get(o.p)! } });
 
+        for (const r of trn) {
+          const row = await tx.trainingRecord.create({
+            data: {
+              legacyId: BigInt(String(r.id)),
+              employeeId: E(r.eid),
+              course: String(r.c ?? ""),
+              kind: text(r.k),
+              provider: text(r.o),
+              date: day(String(r.f)),
+              toDate: optDay(r.t),
+              hours: num(r.h) || null,
+              cost: num(r.x) || null,
+              certificateNo: text(r.no),
+              expiryDate: optDay(r.exp),
+            },
+          });
+          const f = trnFiles.get(r.id);
+          if (f) {
+            const att = await tx.attachment.create({ data: { module: "training", refId: row.id, kind: "certificate", fileName: "certificate.jpg", ...f } });
+            await tx.trainingRecord.update({ where: { id: row.id }, data: { certificateId: att.id } });
+          }
+        }
+
         await tx.siteAssignment.createMany({
           data: Object.entries(sched).flatMap(([k, code]) => {
             const [eid, d] = k.split("|");
@@ -432,6 +459,7 @@ export async function importLegacy(file: string, opts: { dryRun?: boolean; repor
           warningLetters: [warns.length, await tx.warningLetter.count()],
           hrDocuments: [dh.length, await tx.hrDocument.count()],
           orgNodes: [org.length, await tx.orgNode.count()],
+          trainingRecords: [trn.length, await tx.trainingRecord.count()],
           siteAssignments: [Object.keys(sched).length, await tx.siteAssignment.count()],
           payrollAdjustments: [Object.keys(pov).length, await tx.payrollAdjustment.count()],
           wageSheets: [Object.keys(wsh).length, await tx.wageSheet.count()],

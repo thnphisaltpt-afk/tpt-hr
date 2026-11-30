@@ -1,3 +1,4 @@
+import { certificatesNeedingAttention } from "./training";
 import { prisma } from "@/lib/db";
 import { can, type Actor } from "@/lib/authz";
 import { addDays, todayDate } from "@/lib/workday";
@@ -15,7 +16,7 @@ export interface TodayTask {
 }
 
 /** Days before a certificate expires that it shows up as "ใกล้หมดอายุ". */
-export const TRAINING_SOON_DAYS = 30;
+export const TRAINING_SOON_DAYS = 60; // as the old app (trnSt)
 /** How far back a missing clock-out is still chased. */
 export const MISSING_OUT_DAYS = 7;
 /** Device clock off by more than this many seconds is reported to HR. */
@@ -61,8 +62,8 @@ export async function todayTasks(actor: Actor, now = new Date()): Promise<TodayT
     has("user:manage") ? prisma.user.count({ where: { isActive: false, signupRequestedAt: { not: null } } }) : 0,
     has("time:write") ? missingClockOuts(now).then((r) => r.length) : 0,
     has("time:read_all") && !isHoliday ? notClockedInToday(now) : 0,
-    has("training:write") ? prisma.trainingRecord.count({ where: { expiryDate: { lt: today }, employee: { status: "ACTIVE" } } }) : 0,
-    has("training:write") ? prisma.trainingRecord.count({ where: { expiryDate: { gte: today, lte: soon }, employee: { status: "ACTIVE" } } }) : 0,
+    has("training:write") ? certificatesNeedingAttention(now).then((r) => r.filter((x) => x.expired).length) : 0,
+    has("training:write") ? certificatesNeedingAttention(now).then((r) => r.filter((x) => !x.expired).length) : 0,
     has("time:devices")
       ? prisma.scanDevice.count({ where: { isActive: true, OR: [{ clockSkewS: { gt: CLOCK_SKEW_LIMIT_S } }, { clockSkewS: { lt: -CLOCK_SKEW_LIMIT_S } }] } })
       : 0,

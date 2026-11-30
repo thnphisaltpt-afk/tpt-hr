@@ -8,6 +8,7 @@ import { addDays, todayDate } from "@/lib/workday";
 import { backupHealth, OVERDUE_HOURS } from "./backup";
 import { CLOCK_SKEW_LIMIT_S, TRAINING_SOON_DAYS } from "./today";
 import { computeSuggestions } from "./warning";
+import { certificatesNeedingAttention } from "./training";
 
 /**
  * Notifications are derived from live data. `syncNotifications` recomputes every condition and reconciles the table:
@@ -53,7 +54,7 @@ async function currentConditions(now = new Date()): Promise<Condition[]> {
     prisma.otRequest.findMany({ where: { status: "PENDING" }, include: { employee: person } }),
     prisma.leaveRecord.findMany({ where: { status: "PENDING" }, include: { employee: person } }),
     prisma.user.findMany({ where: { isActive: false, signupRequestedAt: { not: null } }, select: { id: true, username: true, fullName: true, signupRequestedAt: true } }),
-    prisma.trainingRecord.findMany({ where: { expiryDate: { lte: soon }, employee: { status: "ACTIVE" } }, include: { employee: person } }),
+    certificatesNeedingAttention(now),
     prisma.scanDevice.findMany({ where: { isActive: true, OR: [{ clockSkewS: { gt: CLOCK_SKEW_LIMIT_S } }, { clockSkewS: { lt: -CLOCK_SKEW_LIMIT_S } }] } }),
     backupHealth(now),
   ]);

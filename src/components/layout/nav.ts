@@ -65,7 +65,7 @@ export const NAV: NavItem[] = [
 
   { href: "/employees", label: "แฟ้มพนักงาน", description: "ข้อมูลพนักงาน บัตร QR และเอกสารประจำตัว", icon: "users", group: "people", permission: "employee:read" },
   { href: "/org-chart", label: "ผังองค์กร", description: "ผังบริหาร ผัง จป. และผังนักศึกษาฝึกงาน", icon: "org", group: "people", permission: "org:read" },
-  { href: "/training", label: "อบรม & ใบเซอร์", description: "ประวัติการอบรม ใบเซอร์ และวันหมดอายุ", icon: "award", group: "people", permission: "training:read", plannedIn: "P7" },
+  { href: "/training", label: "อบรม & ใบเซอร์", description: "ประวัติการอบรม ใบเซอร์ และวันหมดอายุ", icon: "award", group: "people", permission: "training:read" },
 
   { href: "/time", label: "ลงเวลา", description: "ลงเวลาเข้า-ออกงานด้วย GPS และสรุปคนมาทำงานรายวัน", icon: "pin", group: "time", permission: "time:clock_self" },
   { href: "/scan", label: "สแกน QR ลงเวลา", description: "เครื่องสแกนบัตรพนักงานที่ทางเข้า", icon: "qr", group: "time", permission: "time:read_all" },
