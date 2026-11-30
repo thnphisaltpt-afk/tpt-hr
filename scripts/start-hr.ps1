@@ -24,10 +24,16 @@ function Invoke-Required([string]$Program, [string[]]$Arguments) {
 }
 function Test-Web { try { (Invoke-WebRequest -Uri "$url/login" -UseBasicParsing -TimeoutSec 3).StatusCode -eq 200 } catch { $false } }
 function Test-Port([int]$p) { $c = New-Object Net.Sockets.TcpClient; try { $c.Connect('127.0.0.1', $p); $true } catch { $false } finally { $c.Close() } }
-function Wait-Until([scriptblock]$Probe, [int]$Seconds, [string]$What, [string]$ErrLog) {
+function Get-Tail([string]$Path) { if (Test-Path $Path) { ((Get-Content -LiteralPath $Path -Tail 15 -ErrorAction SilentlyContinue) -join "`n") } else { '' } }
+function Wait-Until([scriptblock]$Probe, [int]$Seconds, [string]$What, [string]$ErrLog, $Process = $null, [string]$OutLog = '') {
     $t = [Diagnostics.Stopwatch]::StartNew()
-    while ($t.Elapsed.TotalSeconds -lt $Seconds) { if (& $Probe) { return }; Start-Sleep -Seconds 1 }
-    throw "$What ไม่เริ่มทำงานภายในเวลาที่กำหนด ดูรายละเอียดที่ $ErrLog"
+    while ($t.Elapsed.TotalSeconds -lt $Seconds) {
+        if (& $Probe) { return }
+        # The process died: stop waiting and show why.
+        if ($Process -and $Process.HasExited) { throw "$What หยุดทำงาน (exit $($Process.ExitCode))`n$(Get-Tail $ErrLog)`n$(Get-Tail $OutLog)`nรายละเอียด: $ErrLog" }
+        Start-Sleep -Seconds 1
+    }
+    throw "$What ไม่เริ่มทำงานภายในเวลาที่กำหนด`n$(Get-Tail $ErrLog)`n$(Get-Tail $OutLog)`nรายละเอียด: $ErrLog"
 }
 function Get-LanIps { try { [Net.Dns]::GetHostAddresses([Net.Dns]::GetHostName()) | Where-Object { $_.AddressFamily -eq 'InterNetwork' -and -not $_.ToString().StartsWith('127.') -and -not $_.ToString().StartsWith('169.254.') } | ForEach-Object { $_.ToString() } } catch { @() } }
 
@@ -100,7 +106,7 @@ try {
         $dbLog = Join-Path $runtime 'postgres.log'; $dbErr = Join-Path $runtime 'postgres-error.log'
         $pg = Start-Process -FilePath $node -ArgumentList @('node_modules/tsx/dist/cli.mjs', 'scripts/local-postgres.ts') -WorkingDirectory $root -RedirectStandardOutput $dbLog -RedirectStandardError $dbErr -PassThru -WindowStyle Hidden
         Set-Content -LiteralPath (Join-Path $runtime 'postgres.pid') -Value $pg.Id -Encoding Ascii
-        Wait-Until { [bool](Select-String -LiteralPath $dbLog -SimpleMatch 'PostgreSQL running:' -Quiet -ErrorAction SilentlyContinue) } 150 'ฐานข้อมูล' $dbErr
+        Wait-Until { [bool](Select-String -LiteralPath $dbLog -SimpleMatch 'PostgreSQL running:' -Quiet -ErrorAction SilentlyContinue) } 150 'ฐานข้อมูล' $dbErr $pg $dbLog
     }
     Invoke-Required $npm @('run', 'db:deploy')
 
@@ -158,7 +164,7 @@ try {
     $webLog = Join-Path $runtime 'web.log'; $webErr = Join-Path $runtime 'web-error.log'
     $web = Start-Process -FilePath $node -ArgumentList @('node_modules/next/dist/bin/next', 'start', '-H', '0.0.0.0', '-p', "$webPort") -WorkingDirectory $root -RedirectStandardOutput $webLog -RedirectStandardError $webErr -PassThru -WindowStyle Hidden
     Set-Content -LiteralPath (Join-Path $runtime 'web.pid') -Value $web.Id -Encoding Ascii
-    Wait-Until { Test-Web } 120 'เว็บของระบบ HR' $webErr
+    Wait-Until { Test-Web } 120 'เว็บของระบบ HR' $webErr $web $webLog
 
     $desk = [Environment]::GetFolderPath('Desktop')
     if (!(Test-Path (Join-Path $desk 'ระบบ HR TPT.lnk'))) { & (Join-Path $PSScriptRoot 'create-shortcuts.ps1') | Out-Null }

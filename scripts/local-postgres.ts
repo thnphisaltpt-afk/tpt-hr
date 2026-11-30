@@ -44,7 +44,13 @@ async function main() {
 async function initdbWindows(fs: typeof import("node:fs")) {
   // Windows-only optional package: imported by name so builds on other systems do not need it installed.
   const winPkg = "@embedded-postgres/windows-x64";
-  const { initdb } = (await import(winPkg)) as { initdb: string };
+  // A CommonJS package loaded by name: its exports may arrive as named exports or under `default`.
+  const mod = (await import(winPkg)) as { initdb?: string; default?: { initdb?: string } };
+  const initdb = mod.initdb ?? mod.default?.initdb;
+  if (!initdb || !fs.existsSync(initdb)) throw new Error(`ไม่พบโปรแกรม initdb ของ PostgreSQL (${initdb ?? "-"}) — ลองลบโฟลเดอร์ node_modules แล้วเปิดตัวติดตั้งใหม่`);
+  // A first run that failed half-way leaves a folder without PG_VERSION; it holds no data, and initdb needs it empty.
+  const dir = path.resolve(".pgdata");
+  if (fs.existsSync(dir) && !fs.existsSync(path.join(dir, "PG_VERSION"))) fs.rmSync(dir, { recursive: true, force: true });
   const { spawnSync } = await import("node:child_process");
   const pwfile = path.resolve(".pgdata-pw");
   fs.writeFileSync(pwfile, "postgres\n");
