@@ -70,9 +70,9 @@ export const NAV: NavItem[] = [
   { href: "/time", label: "ลงเวลา", description: "ลงเวลาเข้า-ออกงานด้วย GPS และสรุปคนมาทำงานรายวัน", icon: "pin", group: "time", permission: "time:clock_self" },
   { href: "/scan", label: "สแกน QR ลงเวลา", description: "เครื่องสแกนบัตรพนักงานที่ทางเข้า", icon: "qr", group: "time", permission: "time:read_all" },
   { href: "/attendance", label: "ตารางมาทำงาน", description: "ใครมาวันไหนทั้งเดือน ติ๊กมา/ลา/ขาดในตาราง", icon: "grid", group: "time", permission: "time:read_all" },
-  { href: "/ot", label: "OT", description: "ขอ OT อนุมัติ และสรุปชั่วโมง OT", icon: "timer", group: "time", permission: "ot:request", plannedIn: "P5" },
-  { href: "/leave", label: "ขาด / ลา", description: "แจ้งลา อนุมัติ และสิทธิการลาคงเหลือ", icon: "leave", group: "time", permission: "leave:request", plannedIn: "P5" },
-  { href: "/holidays", label: "วันหยุดประจำปี", description: "วันหยุดของบริษัทและวันหยุดประจำสัปดาห์", icon: "calendar", group: "time", permission: "holiday:read", plannedIn: "P5" },
+  { href: "/ot", label: "OT", description: "ขอ OT อนุมัติ และสรุปชั่วโมง OT", icon: "timer", group: "time", permission: "ot:request" },
+  { href: "/leave", label: "ขาด / ลา", description: "แจ้งลา อนุมัติ และสิทธิการลาคงเหลือ", icon: "leave", group: "time", permission: "leave:request" },
+  { href: "/holidays", label: "วันหยุดประจำปี", description: "วันหยุดของบริษัทและวันหยุดประจำสัปดาห์", icon: "calendar", group: "time", permission: "holiday:read" },
 
   { href: "/payroll", label: "เงินเดือน & สลิป", description: "คำนวณเงินเดือนรายงวด และพิมพ์สลิป", icon: "wallet", group: "pay", permission: "payroll:read", plannedIn: "P6" },
   { href: "/wage-sheet", label: "ใบจ่ายค่าแรง", description: "ตารางจ่ายค่าแรงรายงวดพร้อมช่องลายเซ็น", icon: "receipt", group: "pay", permission: "payroll:read", plannedIn: "P6" },

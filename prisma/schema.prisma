@@ -319,6 +319,12 @@ model TimeLog {
 
 // ───────────────────────────── Leave & OT ─────────────────────────────
 
+enum OtPayMode {
+  UNITS
+  MULTIPLIER
+  FIXED
+}
+
 enum RequestStatus {
   PENDING
   APPROVED
@@ -362,6 +368,13 @@ model OtRequest {
   reason        String?
   /// Name of the supervisor who ordered the work, as written on the request.
   orderedBy     String?       @map("ordered_by")
+  /// How the OT is paid: UNITS = the company's แรง table × day wage (default, notice of 6 Nov 2569);
+  /// MULTIPLIER = hours × hourly rate × multiplier; FIXED = a flat amount.
+  payMode       OtPayMode     @default(UNITS) @map("pay_mode")
+  multiplier    Decimal?      @db.Decimal(5, 2)
+  /// Hourly rate typed for this request (overrides the employee's), baht.
+  ratePerHour   Decimal?      @map("rate_per_hour") @db.Decimal(10, 2)
+  fixedAmount   Decimal?      @map("fixed_amount") @db.Decimal(12, 2)
   status        RequestStatus @default(PENDING)
   requestedById String?       @map("requested_by_id")
   decidedById   String?       @map("decided_by_id")
