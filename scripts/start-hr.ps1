@@ -35,6 +35,21 @@ function Wait-Until([scriptblock]$Probe, [int]$Seconds, [string]$What, [string]$
     }
     throw "$What ไม่เริ่มทำงานภายในเวลาที่กำหนด`n$(Get-Tail $ErrLog)`n$(Get-Tail $OutLog)`nรายละเอียด: $ErrLog"
 }
+# hr-data.json inside a zip of the old program: extracted to hr-runtime, path returned (null when the zip has none).
+function Get-JsonFromZip([string]$Zip) {
+    try {
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $z = [IO.Compression.ZipFile]::OpenRead($Zip)
+        try {
+            $e = $z.Entries | Where-Object { $_.Name -eq 'hr-data.json' -and $_.Length -gt 1000 } | Select-Object -First 1
+            if (!$e) { return $null }
+            $out = Join-Path $runtime ('hr-data-from-zip-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.json')
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($e, $out, $true)
+            Say "      พบ hr-data.json ในไฟล์ $Zip" 'Cyan'
+            return $out
+        } finally { $z.Dispose() }
+    } catch { return $null }
+}
 function Get-LanIps { try { [Net.Dns]::GetHostAddresses([Net.Dns]::GetHostName()) | Where-Object { $_.AddressFamily -eq 'InterNetwork' -and -not $_.ToString().StartsWith('127.') -and -not $_.ToString().StartsWith('169.254.') } | ForEach-Object { $_.ToString() } } catch { @() } }
 
 try {
@@ -118,14 +133,21 @@ try {
     if ([int]$state[0] -eq 0 -and !$Quiet) {
         # Where the old single-file HR app keeps its data: C:\HR by its own guide, else look in the usual places
         # (Desktop, OneDrive, Documents, D:\) up to two folders deep, newest first.
-        $roots = @('C:\HR', 'D:\HR', [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('MyDocuments'), (Join-Path $env:USERPROFILE 'OneDrive'), (Join-Path $env:USERPROFILE 'Desktop'), 'C:\', 'D:\') | Where-Object { $_ -and (Test-Path $_) } | Select-Object -Unique
+        $downloads = Join-Path $env:USERPROFILE 'Downloads'
+        $roots = @('C:\HR', 'D:\HR', [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('MyDocuments'), $downloads, (Join-Path $env:USERPROFILE 'OneDrive'), (Join-Path $env:USERPROFILE 'Desktop'), 'C:\', 'D:\') | Where-Object { $_ -and (Test-Path $_) } | Select-Object -Unique
         $found = foreach ($r in $roots) { Get-ChildItem -LiteralPath $r -Filter 'hr-data.json' -File -Recurse -Depth 2 -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notlike "$root*" -and $_.Length -gt 1000 } }
         $old = ($found | Sort-Object LastWriteTime -Descending | Select-Object -First 1).FullName
         if (!$old) {
+            # Only a zip of the old program (e.g. HR-program-*.zip in Downloads)? Take hr-data.json out of the newest one.
+            $zips = foreach ($r in $roots | Where-Object { $_ -notmatch '^[A-Z]:\\$' }) { Get-ChildItem -LiteralPath $r -Filter '*.zip' -File -Recurse -Depth 2 -ErrorAction SilentlyContinue }
+            foreach ($z in ($zips | Sort-Object LastWriteTime -Descending)) { $x = Get-JsonFromZip $z.FullName; if ($x) { $old = $x; break } }
+        }
+        if (!$old) {
             Write-Host ''
             Write-Host '      ไม่พบไฟล์ hr-data.json ของระบบ HR เดิม' -ForegroundColor Yellow
-            $p = (Read-Host '      ลากไฟล์ hr-data.json มาวางในหน้าต่างนี้แล้วกด Enter (หรือกด Enter เฉย ๆ เพื่อข้าม)').Trim().Trim('"')
-            if ($p -and (Test-Path -LiteralPath $p)) { $old = $p }
+            $p = (Read-Host '      ลากไฟล์ hr-data.json (หรือไฟล์ zip ของระบบเดิม) มาวางในหน้าต่างนี้แล้วกด Enter (หรือกด Enter เฉย ๆ เพื่อข้าม)').Trim().Trim('"')
+            if ($p -and (Test-Path -LiteralPath $p)) { $old = if ($p -like '*.zip') { Get-JsonFromZip $p } else { $p } }
+            if ($p -and !$old) { Write-Host '      ไม่พบ hr-data.json ในไฟล์นั้น' -ForegroundColor Yellow }
         }
     }
     if ($old -and !$Quiet) {
@@ -145,10 +167,15 @@ try {
         Say '[3/5] สร้างบัญชีผู้ดูแลระบบ' 'Cyan'
         $env:ADMIN_USERNAME = Read-Host '      ชื่อผู้ใช้ [admin]'
         if (!$env:ADMIN_USERNAME) { $env:ADMIN_USERNAME = 'admin' }
-        $secret = Read-Host '      รหัสผ่าน (อย่างน้อย 8 ตัว มีทั้งตัวอักษรและตัวเลข)' -AsSecureString
-        $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secret)
-        try { $env:ADMIN_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr); Invoke-Required $npm @('run', 'create-admin') }
-        finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr); Remove-Item Env:ADMIN_PASSWORD, Env:ADMIN_USERNAME -ErrorAction SilentlyContinue }
+        while ($true) {
+            $secret = Read-Host '      รหัสผ่าน (อย่างน้อย 8 ตัว มีทั้งตัวอักษร a-z และตัวเลข 0-9)' -AsSecureString
+            $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secret)
+            try { $pw = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr) }
+            if ($pw.Length -ge 8 -and $pw -match '[A-Za-z]' -and $pw -match '\d') { break }
+            Write-Host '      รหัสผ่านต้องยาวอย่างน้อย 8 ตัว และมีทั้งตัวอักษรภาษาอังกฤษและตัวเลข เช่น Hr2569tpt — ลองใหม่' -ForegroundColor Yellow
+        }
+        try { $env:ADMIN_PASSWORD = $pw; Invoke-Required $npm @('run', 'create-admin') }
+        finally { $pw = $null; Remove-Item Env:ADMIN_PASSWORD, Env:ADMIN_USERNAME -ErrorAction SilentlyContinue }
     }
 
     # 4. Build again whenever the program files changed (after an update).
