@@ -128,3 +128,38 @@ export async function adjustPay(actor: Actor, input: z.input<typeof adjustSchema
     return { kept: keep };
   });
 }
+
+// ───────────────────────── Advances (เงินเบิก) ─────────────────────────
+
+export const advanceSchema = z.object({
+  employeeId: z.string(),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "วันที่ไม่ถูกต้อง"),
+  amount: z.number().positive("จำนวนเงินต้องมากกว่า 0").max(1_000_000),
+  note: z.preprocess((v) => (v === "" ? null : v), z.string().trim().max(300).nullable().optional()),
+});
+
+/** A salary advance, deducted in the pay period its date falls in (as the old app). */
+export async function createAdvance(actor: Actor, input: z.input<typeof advanceSchema>) {
+  assertCan(actor, "payroll:write", "บันทึกเงินเบิก");
+  const d = advanceSchema.parse(input);
+  return inTransaction(async (tx) => {
+    const e = await tx.employee.findUnique({ where: { id: d.employeeId } });
+    if (!e) throw notFound("พนักงาน");
+    const { nextDocNo } = await import("@/lib/docnumber");
+    const part = Number(d.date.slice(8)) <= 15 ? 1 : 2;
+    const row = await tx.advance.create({ data: { docNo: await nextDocNo(tx, "ADV"), employeeId: e.id, date: dayOf(d.date), amount: new Prisma.Decimal(d.amount), deductPeriod: `${d.date.slice(0, 7)}|${part}`, note: d.note ?? null, createdById: actor.id } });
+    await writeAudit(tx, actor, { action: "CREATE", module: "advance", refId: row.id, refDocNo: row.docNo, newValue: { employee: e.code, date: d.date, amount: d.amount } });
+    return row;
+  });
+}
+
+export async function deleteAdvance(actor: Actor, id: string) {
+  assertCan(actor, "payroll:write", "ลบเงินเบิก");
+  return inTransaction(async (tx) => {
+    const a = await tx.advance.findUnique({ where: { id }, include: { employee: { select: { code: true } } } });
+    if (!a) throw notFound("เงินเบิก");
+    await tx.advance.delete({ where: { id } });
+    await writeAudit(tx, actor, { action: "DELETE", module: "advance", refId: id, refDocNo: a.docNo, oldValue: { employee: a.employee.code, date: ymd(a.date), amount: a.amount } });
+    return { ok: true };
+  });
+}

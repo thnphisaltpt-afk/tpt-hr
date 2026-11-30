@@ -74,10 +74,10 @@ export const NAV: NavItem[] = [
   { href: "/leave", label: "ขาด / ลา", description: "แจ้งลา อนุมัติ และสิทธิการลาคงเหลือ", icon: "leave", group: "time", permission: "leave:request" },
   { href: "/holidays", label: "วันหยุดประจำปี", description: "วันหยุดของบริษัทและวันหยุดประจำสัปดาห์", icon: "calendar", group: "time", permission: "holiday:read" },
 
-  { href: "/payroll", label: "เงินเดือน & สลิป", description: "คำนวณเงินเดือนรายงวด และพิมพ์สลิป", icon: "wallet", group: "pay", permission: "payroll:read", plannedIn: "P6" },
-  { href: "/wage-sheet", label: "ใบจ่ายค่าแรง", description: "ตารางจ่ายค่าแรงรายงวดพร้อมช่องลายเซ็น", icon: "receipt", group: "pay", permission: "payroll:read", plannedIn: "P6" },
-  { href: "/social-security", label: "ประกันสังคม & กองทุน", description: "รายการนำส่งเงินสมทบและกองทุนสงเคราะห์ลูกจ้าง", icon: "shield", group: "pay", permission: "payroll:read", plannedIn: "P6" },
-  { href: "/advances", label: "เงินเบิก", description: "เงินเบิกล่วงหน้าและงวดที่หัก", icon: "expense", group: "pay", permission: "payroll:read", plannedIn: "P6" },
+  { href: "/payroll", label: "เงินเดือน & สลิป", description: "คำนวณเงินเดือนรายงวด และพิมพ์สลิป", icon: "wallet", group: "pay", permission: "payroll:read" },
+  { href: "/wage-sheet", label: "ใบจ่ายค่าแรง", description: "ตารางจ่ายค่าแรงรายงวดพร้อมช่องลายเซ็น", icon: "receipt", group: "pay", permission: "payroll:read" },
+  { href: "/social-security", label: "ประกันสังคม & กองทุน", description: "รายการนำส่งเงินสมทบและกองทุนสงเคราะห์ลูกจ้าง", icon: "shield", group: "pay", permission: "payroll:read" },
+  { href: "/advances", label: "เงินเบิก", description: "เงินเบิกล่วงหน้าและงวดที่หัก", icon: "expense", group: "pay", permission: "payroll:read" },
   { href: "/job-wages", label: "ค่าแรงงานซ่อม", description: "ตารางค่าแรงตามงานซ่อม พร้อมค่าใช้จ่ายของงาน", icon: "job", group: "pay", permission: "payroll:read", plannedIn: "P6" },
 
   { href: "/warnings", label: "หนังสือตักเตือน", description: "ออกใบเตือน ติดตามการรับทราบ และสถานะเอกสารประจำตัว", icon: "warning", group: "doc", permission: "warning:read", plannedIn: "P7" },
