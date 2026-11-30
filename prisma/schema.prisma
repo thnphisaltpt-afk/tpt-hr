@@ -311,7 +311,8 @@ model TimeLog {
   site     Site?       @relation(fields: [siteId], references: [id], onDelete: Restrict)
   device   ScanDevice? @relation(fields: [deviceId], references: [id], onDelete: Restrict)
 
-  @@index([employeeId, workDate])
+  /// One clock-in and one clock-out per person per work day, even when two scanners read the same badge at once.
+  @@unique([employeeId, workDate, kind])
   @@index([workDate])
   @@map("time_logs")
 }

@@ -35,7 +35,10 @@ interface AuditInput {
 const toJson = (v: unknown) => (v === undefined ? undefined : (JSON.parse(JSON.stringify(v)) as Prisma.InputJsonValue));
 
 /** Written inside the caller's transaction, so a rolled-back change leaves no audit entry. */
-export async function writeAudit(tx: Tx, actor: Pick<Actor, "id" | "fullName" | "ip" | "userAgent"> | null, input: AuditInput) {
+/** Who did it: a signed-in user, or something without a user account (a registered QR scanner, an import script). */
+export type AuditActor = Pick<Actor, "fullName"> & { id: string | null; ip?: string | null; userAgent?: string | null };
+
+export async function writeAudit(tx: Tx, actor: AuditActor | null, input: AuditInput) {
   await tx.auditLog.create({
     data: {
       actorId: actor?.id ?? null,
