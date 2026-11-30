@@ -198,7 +198,7 @@ try {
     Wait-Until { Test-Web } 120 'เว็บของระบบ HR' $webErr $web $webLog
 
     $desk = [Environment]::GetFolderPath('Desktop')
-    if (!(Test-Path (Join-Path $desk 'ระบบ HR TPT.lnk'))) { & (Join-Path $PSScriptRoot 'create-shortcuts.ps1') | Out-Null }
+    if (!(Test-Path (Join-Path $desk 'ระบบ HR TPT.lnk')) -or !(Test-Path (Join-Path $desk 'อัปเดตระบบ HR.lnk'))) { & (Join-Path $PSScriptRoot 'create-shortcuts.ps1') | Out-Null }
     if (!$Quiet) {
         Write-Host ''
         Write-Host '=============================================' -ForegroundColor Green
