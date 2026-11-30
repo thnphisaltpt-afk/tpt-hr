@@ -28,7 +28,7 @@ export function AttachmentPanel({
   canEdit,
   compact,
 }: {
-  module: "equipment" | "material" | "maintenance" | "loan" | "company" | "goods_receipt" | "vehicle" | "vehicle_trip" | "fuel" | "requisition_expense";
+  module: "employee" | "org_node" | "training" | "warning" | "company";
   refId: string;
   kinds: { value: string; label: string; imagesOnly?: boolean }[];
   items: AttachmentItem[];

@@ -77,7 +77,7 @@ export async function todayTasks(actor: Actor, now = new Date()): Promise<TodayT
     { key: "signup", label: "ผู้สมัครใช้งานรออนุมัติ", count: signups, unit: "คน", href: "/settings/users?status=pending", icon: "users" },
     { key: "not-in", label: "ยังไม่ลงเวลาเข้างานวันนี้", count: notIn, unit: "คน", href: "/time?show=absent", icon: "pin" },
     { key: "training-soon", label: `ใบเซอร์หมดอายุใน ${TRAINING_SOON_DAYS} วัน`, count: trainSoon, unit: "ใบ", href: "/training?expiry=soon", icon: "award" },
-    { key: "device-clock", label: "นาฬิกาเครื่องสแกนไม่ตรง", count: skewed, unit: "เครื่อง", href: "/scan/devices", icon: "device" },
+    { key: "device-clock", label: "นาฬิกาเครื่องสแกนไม่ตรง", count: skewed, unit: "เครื่อง", href: "/scan", icon: "device" },
   ];
   return tasks.filter((t) => t.count > 0);
 }

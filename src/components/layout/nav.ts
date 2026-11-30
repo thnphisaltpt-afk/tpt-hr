@@ -63,13 +63,13 @@ export const NAV: NavItem[] = [
   { href: "/my-work", label: "งานของฉัน", description: "เรื่องที่รอคุณจากทุกเมนู และสิ่งที่คุณขอไว้", icon: "bell", group: "work" },
   { href: "/dashboard", label: "Dashboard", description: "ภาพรวมคนมาทำงาน การลา OT และค่าแรง", icon: "dashboard", group: "work" },
 
-  { href: "/employees", label: "แฟ้มพนักงาน", description: "ข้อมูลพนักงาน บัตร QR และเอกสารประจำตัว", icon: "users", group: "people", permission: "employee:read", plannedIn: "P4" },
+  { href: "/employees", label: "แฟ้มพนักงาน", description: "ข้อมูลพนักงาน บัตร QR และเอกสารประจำตัว", icon: "users", group: "people", permission: "employee:read" },
   { href: "/org-chart", label: "ผังองค์กร", description: "ผังบริหาร ผัง จป. และผังนักศึกษาฝึกงาน", icon: "org", group: "people", permission: "org:read", plannedIn: "P7" },
   { href: "/training", label: "อบรม & ใบเซอร์", description: "ประวัติการอบรม ใบเซอร์ และวันหมดอายุ", icon: "award", group: "people", permission: "training:read", plannedIn: "P7" },
 
-  { href: "/time", label: "ลงเวลา", description: "ลงเวลาเข้า-ออกงานด้วย GPS และสรุปคนมาทำงานรายวัน", icon: "pin", group: "time", permission: "time:clock_self", plannedIn: "P4" },
-  { href: "/scan", label: "สแกน QR ลงเวลา", description: "เครื่องสแกนบัตรพนักงานที่ทางเข้า", icon: "qr", group: "time", permission: "time:read_all", plannedIn: "P4" },
-  { href: "/attendance", label: "ตารางมาทำงาน", description: "ใครมาวันไหนทั้งเดือน ติ๊กมา/ลา/ขาดในตาราง", icon: "grid", group: "time", permission: "time:read_all", plannedIn: "P4" },
+  { href: "/time", label: "ลงเวลา", description: "ลงเวลาเข้า-ออกงานด้วย GPS และสรุปคนมาทำงานรายวัน", icon: "pin", group: "time", permission: "time:clock_self" },
+  { href: "/scan", label: "สแกน QR ลงเวลา", description: "เครื่องสแกนบัตรพนักงานที่ทางเข้า", icon: "qr", group: "time", permission: "time:read_all" },
+  { href: "/attendance", label: "ตารางมาทำงาน", description: "ใครมาวันไหนทั้งเดือน ติ๊กมา/ลา/ขาดในตาราง", icon: "grid", group: "time", permission: "time:read_all" },
   { href: "/ot", label: "OT", description: "ขอ OT อนุมัติ และสรุปชั่วโมง OT", icon: "timer", group: "time", permission: "ot:request", plannedIn: "P5" },
   { href: "/leave", label: "ขาด / ลา", description: "แจ้งลา อนุมัติ และสิทธิการลาคงเหลือ", icon: "leave", group: "time", permission: "leave:request", plannedIn: "P5" },
   { href: "/holidays", label: "วันหยุดประจำปี", description: "วันหยุดของบริษัทและวันหยุดประจำสัปดาห์", icon: "calendar", group: "time", permission: "holiday:read", plannedIn: "P5" },

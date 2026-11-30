@@ -119,7 +119,7 @@ async function currentConditions(now = new Date()): Promise<Condition[]> {
       body: `ต่างจากเครื่องหลัก ${Math.round(Math.abs(d.clockSkewS ?? 0) / 60)} นาที · ระบบใช้เวลาของเครื่องหลักบันทึก แต่ควรตั้งเวลาเครื่องให้ตรง`,
       refModule: "scan_device",
       refId: d.id,
-      link: "/scan/devices",
+      link: "/scan",
       occurredAt: d.lastSeenAt ?? now,
       to: ["time:devices"],
     });

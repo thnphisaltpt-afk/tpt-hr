@@ -125,3 +125,6 @@ export function parseBadge(raw: string): { code: string; key: string } | null {
   if (p[0] !== "HRQR" || p.length < 3 || !p[1] || !p[2]) return null;
   return { code: p[1], key: p[2] };
 }
+
+/** The letter for a name's round avatar: title and leading vowels (เ แ โ ใ ไ) skipped, so "นายใหม่" → "ม". */
+export const nameInitial = (name: string) => name.replace(/^(นาย|นางสาว|นาง|น\.ส\.)\s*/, "").replace(/^[เแโใไ]+/, "").charAt(0) || "?";

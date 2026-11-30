@@ -11,7 +11,7 @@ export const POST = withApi({}, async ({ actor, req }) => {
   if (file.size > MAX_UPLOAD_BYTES) throw invalid("ไฟล์มีขนาดเกิน 10 MB");
   const att = await uploadAttachment(
     actor,
-    { module: String(form.get("module")) as "employee", refId: String(form.get("refId") ?? ""), kind: String(form.get("kind") ?? "") },
+    { module: String(form.get("module")) as "employee" | "org_node" | "training" | "warning" | "company", refId: String(form.get("refId") ?? ""), kind: String(form.get("kind") ?? "") },
     { name: file.name, bytes: Buffer.from(await file.arrayBuffer()) },
   );
   return { id: att.id, fileName: att.fileName, mimeType: att.mimeType, kind: att.kind };
