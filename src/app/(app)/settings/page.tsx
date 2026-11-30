@@ -35,7 +35,6 @@ export default async function CompanySettingsPage() {
           logoId: c?.logoId ?? "",
           siteName: c?.siteName ?? "",
           siteLogoId: c?.siteLogoId ?? "",
-          loanDueSoonDays: String(c?.loanDueSoonDays ?? 2),
         }}
         allowSelfApproval={c?.allowSelfApproval ?? false}
       />

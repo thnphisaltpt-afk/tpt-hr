@@ -150,7 +150,7 @@ export function AutoBackupPanel({ health }: { health: Health }) {
           htmlFor="backupCopyDir"
           className="min-w-0 flex-1"
           error={error}
-          hint="ตำแหน่งเต็มบนเครื่องแม่ข่าย เช่น E:\EquipManage-Backup หรือ C:\Users\ชื่อ\OneDrive - บริษัท\EquipManage-Backup · เว้นว่าง = ไม่คัดลอก · กดบันทึกแล้วระบบจะทดสอบเขียนไฟล์ให้ก่อน"
+          hint="ตำแหน่งเต็มบนเครื่องแม่ข่าย เช่น E:\HR-Backup หรือ C:\Users\ชื่อ\OneDrive - บริษัท\HR-Backup · เว้นว่าง = ไม่คัดลอก · กดบันทึกแล้วระบบจะทดสอบเขียนไฟล์ให้ก่อน"
         >
           <input
             id="backupCopyDir"
@@ -158,7 +158,7 @@ export function AutoBackupPanel({ health }: { health: Health }) {
             value={dir}
             onChange={(e) => setDir(e.target.value)}
             maxLength={400}
-            placeholder="E:\EquipManage-Backup"
+            placeholder="E:\HR-Backup"
           />
         </FormField>
         <Button type="submit" loading={save.loading} className="md:mb-6">

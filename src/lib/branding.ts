@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { prisma } from "@/lib/db";
 
-export const DEFAULT_SITE_NAME = "EquipManage";
+export const DEFAULT_SITE_NAME = "ระบบ HR TPT";
 
 /** Website name and logo from Settings (once per request). `logoUrl` carries the logo id so a new logo is not served from cache. */
 export const getBranding = cache(async () => {

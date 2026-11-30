@@ -47,49 +47,35 @@ function stepsFor(c: TourContext): Step[] {
   // Role-specific stops: the most important things this user does, at most four.
   const role: Step[] = [];
   const add = (ok: boolean, s: Step) => ok && role.length < 4 && role.push(s);
-  add(c.can("requisition:approve") && c.has("/requisitions"), {
+  add(c.has("/time"), {
+    id: "clock",
+    target: link("/time"),
+    title: "ลงเวลาเข้า-ออกงาน",
+    body: "มาถึงที่ทำงานกด “ลงเวลาเข้างาน” ตอนกลับกด “ลงเวลาออกงาน” ระบบบันทึกเวลาและตำแหน่ง GPS ให้ หรือสแกนบัตร QR ที่เครื่องหน้าทางเข้าก็ได้",
+  });
+  add(c.can("ot:approve") && c.has("/ot"), {
     id: "approve",
-    target: link("/requisitions"),
-    title: "อนุมัติใบเบิก",
-    body: "ใบเบิกที่รอคุณอนุมัติจะอยู่ในเมนูนี้ และแจ้งที่กระดิ่งด้วย เปิดใบเบิก ตรวจรายการ แล้วกด “อนุมัติ” — มีหลายใบ กด “อนุมัติหลายใบ” เพื่อติ๊กเลือกแล้วอนุมัติครั้งเดียว",
+    target: link("/ot"),
+    title: "อนุมัติ OT และใบลา",
+    body: "คำขอ OT และใบลาที่รอคุณจะขึ้นที่ “งานของฉัน” และที่กระดิ่ง เปิดรายการแล้วกด “อนุมัติ” หรือ “ไม่อนุมัติ” — อนุมัติคำขอของตัวเองไม่ได้",
   });
-  add(!c.can("requisition:approve") && c.has("/requisitions"), {
-    id: "requisition",
-    target: link("/requisitions"),
-    title: "เบิกวัสดุและอุปกรณ์",
-    body: "ต้องการของไปใช้งาน กด “สร้างใบเบิก” เลือกวัสดุ ใส่จำนวน แล้วกด “ส่งขออนุมัติ” — เบิกชุดเดิมบ่อย บันทึกเป็น “ชุดเบิกประจำ” หรือกด “ทำซ้ำใบนี้” จากใบเก่าได้",
+  add(!c.can("ot:approve") && c.has("/ot"), {
+    id: "request",
+    target: link("/ot"),
+    title: "ขอ OT และแจ้งลา",
+    body: "ทำ OT หรือจะลา กดปุ่ม “+ สร้าง” ด้านบน แล้วเลือก “ขอ OT” หรือ “แจ้งลา” ติดตามผลการอนุมัติได้ที่ “งานของฉัน”",
   });
-  add(c.can("stock:issue") && c.has("/materials"), {
-    id: "stock",
-    target: link("/materials"),
-    title: "คลังวัสดุ",
-    body: "ดูยอดคงเหลือ จ่ายของตามใบเบิก และรับของเข้าคลัง — ตั้งขั้นต่ำทีละหลายรายการได้ที่ “แก้ไขหลายรายการ” หรือนำเข้าจาก Excel แล้วระบบจะเตือนเมื่อของใกล้หมด",
+  add(c.can("payroll:read") && c.has("/payroll"), {
+    id: "payroll",
+    target: link("/payroll"),
+    title: "เงินเดือนและสลิป",
+    body: "ระบบคำนวณค่าแรงจากเวลาทำงาน การลา และ OT ให้ทุกงวด ตรวจตัวเลข แล้วพิมพ์สลิปหรือใบจ่ายค่าแรงได้จากเมนูนี้",
   });
-  add(c.has("/maintenance"), {
-    id: "repair",
-    target: link("/maintenance"),
-    title: c.can("maintenance:work") ? "งานซ่อม" : "แจ้งซ่อม",
-    body: c.can("maintenance:work")
-      ? "รับงานซ่อม อัปเดตสถานะ และเบิกอะไหล่จากคลังได้จากหน้าใบแจ้งซ่อม อุปกรณ์ที่ถึงรอบบำรุงรักษาจะขึ้นด้านบนของหน้านี้ พร้อมปุ่มเปิดใบงาน"
-      : "อุปกรณ์หรือรถเสีย กด “แจ้งซ่อม” แล้วระบุอาการ ช่างจะรับงานต่อ และคุณติดตามสถานะได้ที่เมนูนี้",
-  });
-  add(c.can("po:write") && c.has("/purchase-orders"), {
-    id: "po",
-    target: link("/purchase-orders"),
-    title: "จัดซื้อ",
-    body: "สร้างใบสั่งซื้อ และเมื่อของมาถึงให้กด “รับสินค้า” ยอดในคลังจะเพิ่มขึ้นทันที — ปุ่ม “สั่งซื้อจากของใกล้หมด” สร้างใบสั่งซื้อจากวัสดุที่ใกล้หมดให้ แยกใบตามร้าน",
-  });
-  add(c.can("vehicle:manage") && c.has("/vehicles"), {
-    id: "vehicles",
-    target: link("/vehicles"),
-    title: "รถยนต์",
-    body: "กรอกวันหมดอายุภาษี พ.ร.บ. ประกัน และรอบเช็กระยะในข้อมูลรถ ระบบจะเตือนล่วงหน้า 30 วัน และเตือนเมื่อใกล้ถึงระยะเช็กรถ",
-  });
-  add(c.has("/weekly"), {
-    id: "weekly",
-    target: link("/weekly"),
-    title: "สรุปประจำสัปดาห์",
-    body: "ระบบสรุปภาพรวมให้อัตโนมัติทุกสัปดาห์ กดพิมพ์ได้ พร้อมรายละเอียดที่มาที่ไปของทุกตัวเลข",
+  add(c.can("employee:write") && c.has("/employees"), {
+    id: "employees",
+    target: link("/employees"),
+    title: "แฟ้มพนักงาน",
+    body: "เพิ่มพนักงานใหม่ แก้ค่าจ้าง พิมพ์บัตรพนักงานพร้อม QR และออก QR ใหม่เมื่อบัตรหาย",
   });
 
   return [

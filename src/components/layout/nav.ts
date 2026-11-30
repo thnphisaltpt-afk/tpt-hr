@@ -2,35 +2,38 @@ import type { Permission } from "@/lib/permissions";
 
 export type IconName =
   | "dashboard"
-  | "equipment"
-  | "maintenance"
-  | "materials"
-  | "stocktake"
-  | "requisition"
-  | "job"
-  | "loan"
-  | "return"
-  | "purchase"
-  | "vehicle"
-  | "fuel"
-  | "depreciation"
-  | "calendar"
-  | "report"
-  | "expense"
   | "bell"
+  | "users"
+  | "org"
+  | "award"
+  | "pin"
+  | "qr"
+  | "grid"
+  | "timer"
+  | "leave"
+  | "calendar"
+  | "wallet"
+  | "receipt"
+  | "shield"
+  | "expense"
+  | "job"
+  | "warning"
+  | "file"
+  | "report"
   | "history"
   | "settings"
   | "book"
-  | "layers"
-  | "garage";
+  | "device";
 
 /**
- * Sidebar headings (v1.46, phase 5 of the v2 structure): work first, then the things the company owns, then the
- * documents that move them, then reports and the system. A heading starts where the group changes.
+ * Sidebar headings, in the order an HR day runs: today's work, people, time, pay, documents, then reports and the
+ * system. A heading starts where the group changes.
  */
 export const NAV_GROUP_LABEL = {
   work: "งาน",
-  asset: "ทรัพย์สิน",
+  people: "บุคลากร",
+  time: "เวลาทำงาน",
+  pay: "เงินเดือน",
   doc: "เอกสาร",
   report: "รายงาน",
   system: "ระบบ",
@@ -51,208 +54,41 @@ export interface NavItem {
   plannedIn?: string;
   /** Compact sidebar section entry: the pages it stands for (active on any of them). */
   match?: string[];
-  /** Sidebar section (v1.39): its pages, shown nested under the section when it has more than one. */
+  /** Sidebar section: its pages, shown nested under the section when it has more than one. */
   children?: NavItem[];
 }
 
-/** Full sidebar order: งาน · ทรัพย์สิน · เอกสาร · รายงาน · ระบบ (v1.46). */
+/** Full sidebar order: งาน · บุคลากร · เวลาทำงาน · เงินเดือน · เอกสาร · รายงาน · ระบบ. */
 export const NAV: NavItem[] = [
-  {
-    href: "/my-work",
-    label: "งานของฉัน",
-    description: "งานที่รอคุณจากทุกเมนู และสิ่งที่คุณขอไว้",
-    icon: "bell",
-    group: "work",
-  },
-  {
-    href: "/dashboard",
-    label: "Dashboard",
-    description: "ภาพรวมอุปกรณ์ วัสดุ การเบิก การยืม การซ่อม การจัดซื้อ และค่าใช้จ่าย",
-    icon: "dashboard",
-    group: "work",
-  },
-  {
-    href: "/equipment",
-    label: "ทะเบียนอุปกรณ์",
-    description: "ทะเบียนอุปกรณ์และเครื่องมือรายชิ้น",
-    icon: "equipment",
-    group: "asset",
-    permission: "equipment:read",
-  },
-  {
-    href: "/equipment-depreciation",
-    label: "ค่าเสื่อมอุปกรณ์",
-    description: "มูลค่าอุปกรณ์และค่าเสื่อมตามอายุการใช้งานของแต่ละประเภท",
-    icon: "depreciation",
-    group: "asset",
-    permission: "expense:read",
-  },
-  {
-    href: "/materials",
-    label: "วัสดุสิ้นเปลือง",
-    description: "วัสดุสิ้นเปลืองคงเหลือ รูปวัสดุ จุดจัดเก็บ และประวัติการเคลื่อนไหวของสต็อก",
-    icon: "materials",
-    group: "asset",
-    permission: "material:read",
-  },
-  {
-    href: "/warehouse-map",
-    label: "แผนที่คลัง",
-    description: "แผนที่ 3 มิติของคลัง วัสดุและอุปกรณ์บนชั้นวาง ค้นหาแล้วพาไปหา",
-    icon: "layers",
-    group: "asset",
-    permission: "material:read",
-  },
-  {
-    href: "/vehicles",
-    label: "ทะเบียนรถยนต์",
-    description: "ข้อมูลรถยนต์ของบริษัท รูปรถ ประวัติการใช้และค่าน้ำมัน",
-    icon: "vehicle",
-    group: "asset",
-    permission: "vehicle:read",
-  },
-  {
-    href: "/garage-map",
-    label: "แผนที่โรงจอดรถ",
-    description: "โรงจอดรถ 3 มิติ ดูว่ารถคันไหนจอดอยู่ ออกใช้งาน หรือซ่อม",
-    icon: "garage",
-    group: "asset",
-    permission: "vehicle:read",
-  },
-  {
-    href: "/vehicle-depreciation",
-    label: "ค่าเสื่อมรถยนต์",
-    description: "มูลค่ารถแต่ละคัน และค่าเสื่อมตามอายุการใช้งาน",
-    icon: "depreciation",
-    group: "asset",
-    permission: "expense:read",
-  },
-  {
-    href: "/requisitions",
-    label: "เบิกวัสดุและอุปกรณ์",
-    description: "ใบเบิกต่องาน: วัสดุ อุปกรณ์ที่ยืม และค่าใช้จ่ายของงาน",
-    icon: "requisition",
-    group: "doc",
-    permission: "requisition:create",
-  },
-  {
-    href: "/loans",
-    label: "ยืมและคืนอุปกรณ์",
-    description: "ติดตามอุปกรณ์ที่ยืมตามใบเบิก กำหนดคืน และการรับคืน",
-    icon: "loan",
-    group: "doc",
-    permission: "loan:create",
-  },
-  {
-    href: "/material-returns",
-    label: "คืนวัสดุเหลือใช้",
-    description: "รับวัสดุที่เหลือจากการเบิกกลับเข้าคลัง",
-    icon: "return",
-    group: "doc",
-    permission: "return:create",
-  },
-  {
-    href: "/jobs",
-    label: "สรุปงาน",
-    description: "รวมใบเบิกหลายใบของงานเดียว และค่าใช้จ่ายทั้งหมดของงานนั้น",
-    icon: "job",
-    group: "doc",
-    permission: "requisition:read_all",
-  },
-  // Everyone may report repairs; users without maintenance:read see only their own reports.
-  {
-    href: "/maintenance",
-    label: "แจ้งซ่อมและบำรุงรักษา",
-    description: "ติดตามปัญหา การซ่อม และค่าใช้จ่ายซ่อม",
-    icon: "maintenance",
-    group: "doc",
-    permission: "maintenance:create",
-  },
-  {
-    href: "/purchase-orders",
-    label: "จัดซื้อ",
-    description: "ใบสั่งซื้อและการรับสินค้าเข้าคลัง",
-    icon: "purchase",
-    group: "doc",
-    permission: "po:read",
-  },
-  {
-    href: "/stocktakes",
-    label: "ตรวจนับทรัพย์สิน",
-    description: "ตรวจนับและเปรียบเทียบยอดในระบบกับของจริง",
-    icon: "stocktake",
-    group: "doc",
-    permission: "stocktake:read",
-  },
-  {
-    href: "/vehicle-trips",
-    label: "เบิกรถและน้ำมัน",
-    description: "ใบเบิกรถ คนขับ เงินสำรองจ่าย และบิลน้ำมัน",
-    icon: "fuel",
-    group: "doc",
-    permission: "vehicle:read",
-  },
-  {
-    href: "/weekly",
-    label: "สรุปประจำสัปดาห์",
-    description: "ภาพรวมทุกระบบรายสัปดาห์ เทียบกับสัปดาห์ก่อน พิมพ์และส่งออกได้",
-    icon: "calendar",
-    group: "report",
-    permission: "report:read",
-  },
-  {
-    href: "/reports",
-    label: "รายงาน",
-    description: "รายงานทะเบียน สต็อก การเบิก การยืม การจัดซื้อ และการตรวจนับ",
-    icon: "report",
-    group: "report",
-    permission: "report:read",
-  },
-  {
-    href: "/expenses",
-    label: "ค่าใช้จ่ายประจำเดือน",
-    description: "สรุปค่าใช้จ่ายตามเดือนสำหรับติดตามงบประมาณ",
-    icon: "expense",
-    group: "report",
-    permission: "expense:read",
-  },
-  {
-    href: "/notifications",
-    label: "การแจ้งเตือน",
-    description: "รายการที่ต้องดำเนินการ",
-    icon: "bell",
-    group: "system",
-  },
-  {
-    href: "/audit-logs",
-    label: "ประวัติการดำเนินการ",
-    description: "บันทึกกิจกรรมสำคัญเพื่อตรวจสอบย้อนหลัง",
-    icon: "history",
-    group: "system",
-    permission: "audit:read",
-  },
-  {
-    href: "/backdate",
-    label: "ลงข้อมูลย้อนหลัง",
-    description: "เลือกเอกสารที่ต้องการลงย้อนหลังจากที่เดียว รายการที่ลงย้อนหลังมีป้ายสีเหลือง",
-    icon: "history",
-    group: "system",
-  },
-  {
-    href: "/settings/manual",
-    label: "คู่มือการใช้งาน",
-    description: "คู่มือฉบับเต็ม ทุกเมนูทีละขั้นตอน พร้อมภาพหน้าจอ พิมพ์และดาวน์โหลด PDF ได้",
-    icon: "book",
-    group: "system",
-  },
-  {
-    href: "/settings",
-    label: "ตั้งค่าระบบ",
-    description: "ข้อมูลบริษัท ข้อมูลพื้นฐาน รหัสเอกสาร ผู้ใช้และสิทธิ์ สำรองข้อมูล",
-    icon: "settings",
-    group: "system",
-    permission: "settings:manage",
-  },
+  { href: "/my-work", label: "งานของฉัน", description: "เรื่องที่รอคุณจากทุกเมนู และสิ่งที่คุณขอไว้", icon: "bell", group: "work" },
+  { href: "/dashboard", label: "Dashboard", description: "ภาพรวมคนมาทำงาน การลา OT และค่าแรง", icon: "dashboard", group: "work" },
+
+  { href: "/employees", label: "แฟ้มพนักงาน", description: "ข้อมูลพนักงาน บัตร QR และเอกสารประจำตัว", icon: "users", group: "people", permission: "employee:read", plannedIn: "P4" },
+  { href: "/org-chart", label: "ผังองค์กร", description: "ผังบริหาร ผัง จป. และผังนักศึกษาฝึกงาน", icon: "org", group: "people", permission: "org:read", plannedIn: "P7" },
+  { href: "/training", label: "อบรม & ใบเซอร์", description: "ประวัติการอบรม ใบเซอร์ และวันหมดอายุ", icon: "award", group: "people", permission: "training:read", plannedIn: "P7" },
+
+  { href: "/time", label: "ลงเวลา", description: "ลงเวลาเข้า-ออกงานด้วย GPS และสรุปคนมาทำงานรายวัน", icon: "pin", group: "time", permission: "time:clock_self", plannedIn: "P4" },
+  { href: "/scan", label: "สแกน QR ลงเวลา", description: "เครื่องสแกนบัตรพนักงานที่ทางเข้า", icon: "qr", group: "time", permission: "time:read_all", plannedIn: "P4" },
+  { href: "/attendance", label: "ตารางมาทำงาน", description: "ใครมาวันไหนทั้งเดือน ติ๊กมา/ลา/ขาดในตาราง", icon: "grid", group: "time", permission: "time:read_all", plannedIn: "P4" },
+  { href: "/ot", label: "OT", description: "ขอ OT อนุมัติ และสรุปชั่วโมง OT", icon: "timer", group: "time", permission: "ot:request", plannedIn: "P5" },
+  { href: "/leave", label: "ขาด / ลา", description: "แจ้งลา อนุมัติ และสิทธิการลาคงเหลือ", icon: "leave", group: "time", permission: "leave:request", plannedIn: "P5" },
+  { href: "/holidays", label: "วันหยุดประจำปี", description: "วันหยุดของบริษัทและวันหยุดประจำสัปดาห์", icon: "calendar", group: "time", permission: "holiday:read", plannedIn: "P5" },
+
+  { href: "/payroll", label: "เงินเดือน & สลิป", description: "คำนวณเงินเดือนรายงวด และพิมพ์สลิป", icon: "wallet", group: "pay", permission: "payroll:read", plannedIn: "P6" },
+  { href: "/wage-sheet", label: "ใบจ่ายค่าแรง", description: "ตารางจ่ายค่าแรงรายงวดพร้อมช่องลายเซ็น", icon: "receipt", group: "pay", permission: "payroll:read", plannedIn: "P6" },
+  { href: "/social-security", label: "ประกันสังคม & กองทุน", description: "รายการนำส่งเงินสมทบและกองทุนสงเคราะห์ลูกจ้าง", icon: "shield", group: "pay", permission: "payroll:read", plannedIn: "P6" },
+  { href: "/advances", label: "เงินเบิก", description: "เงินเบิกล่วงหน้าและงวดที่หัก", icon: "expense", group: "pay", permission: "payroll:read", plannedIn: "P6" },
+  { href: "/job-wages", label: "ค่าแรงงานซ่อม", description: "ตารางค่าแรงตามงานซ่อม พร้อมค่าใช้จ่ายของงาน", icon: "job", group: "pay", permission: "payroll:read", plannedIn: "P6" },
+
+  { href: "/warnings", label: "หนังสือตักเตือน", description: "ออกใบเตือน ติดตามการรับทราบ และสถานะเอกสารประจำตัว", icon: "warning", group: "doc", permission: "warning:read", plannedIn: "P7" },
+  { href: "/hr-forms", label: "แบบฟอร์ม HR", description: "ใบสมัครงาน หนังสือรับรอง และแบบฟอร์มอื่น ๆ", icon: "file", group: "doc", permission: "document:write", plannedIn: "P7" },
+
+  { href: "/reports", label: "รายงาน", description: "รายงานเวลา การลา OT เงินเดือน และวันหมดอายุเอกสาร", icon: "report", group: "report", permission: "report:read", plannedIn: "P8" },
+
+  { href: "/notifications", label: "การแจ้งเตือน", description: "รายการที่ต้องดำเนินการ", icon: "bell", group: "system" },
+  { href: "/audit-logs", label: "ประวัติการดำเนินการ", description: "ใคร ทำอะไร เมื่อไร ค่าเดิม → ค่าใหม่", icon: "history", group: "system", permission: "audit:read" },
+  { href: "/settings/manual", label: "คู่มือการใช้งาน", description: "คู่มือทุกเมนูทีละขั้นตอน", icon: "book", group: "system" },
+  { href: "/settings", label: "ตั้งค่าระบบ", description: "ข้อมูลบริษัท ไซต์งาน ผู้ใช้และสิทธิ์ สำรองข้อมูล", icon: "settings", group: "system", permission: "settings:manage" },
 ];
 
 export const navFor = (pathname: string) =>
@@ -268,21 +104,13 @@ export const navFor = (pathname: string) =>
 export const SECTIONS: { label: string; icon: IconName; group: NavGroup; hrefs: string[] }[] = [
   { label: "งานของฉัน", icon: "bell", group: "work", hrefs: ["/my-work"] },
   { label: "Dashboard", icon: "dashboard", group: "work", hrefs: ["/dashboard"] },
-  { label: "อุปกรณ์", icon: "equipment", group: "asset", hrefs: ["/equipment", "/equipment-depreciation"] },
-  { label: "วัสดุ", icon: "materials", group: "asset", hrefs: ["/materials", "/warehouse-map"] },
-  { label: "รถยนต์", icon: "vehicle", group: "asset", hrefs: ["/vehicles", "/garage-map", "/vehicle-depreciation"] },
-  { label: "ใบเบิก", icon: "requisition", group: "doc", hrefs: ["/requisitions", "/loans", "/material-returns", "/jobs"] },
-  { label: "งานซ่อม", icon: "maintenance", group: "doc", hrefs: ["/maintenance"] },
-  { label: "จัดซื้อ", icon: "purchase", group: "doc", hrefs: ["/purchase-orders"] },
-  { label: "ตรวจนับ", icon: "stocktake", group: "doc", hrefs: ["/stocktakes"] },
-  { label: "เบิกรถ", icon: "fuel", group: "doc", hrefs: ["/vehicle-trips"] },
-  { label: "รายงาน", icon: "report", group: "more", hrefs: ["/weekly", "/reports", "/expenses"] },
-  {
-    label: "ระบบ",
-    icon: "settings",
-    group: "more",
-    hrefs: ["/notifications", "/audit-logs", "/backdate", "/settings/manual", "/settings"],
-  },
+  { label: "พนักงาน", icon: "users", group: "people", hrefs: ["/employees", "/org-chart", "/training"] },
+  { label: "เวลาทำงาน", icon: "pin", group: "time", hrefs: ["/time", "/scan", "/attendance"] },
+  { label: "OT & การลา", icon: "timer", group: "time", hrefs: ["/ot", "/leave", "/holidays"] },
+  { label: "เงินเดือน", icon: "wallet", group: "pay", hrefs: ["/payroll", "/wage-sheet", "/social-security", "/advances", "/job-wages"] },
+  { label: "เอกสาร HR", icon: "file", group: "doc", hrefs: ["/warnings", "/hr-forms"] },
+  { label: "รายงาน", icon: "report", group: "more", hrefs: ["/reports"] },
+  { label: "ระบบ", icon: "settings", group: "more", hrefs: ["/notifications", "/audit-logs", "/settings/manual", "/settings"] },
 ];
 
 /** The pages of each section this user may open (from their permission-filtered menu), sections with none dropped. */

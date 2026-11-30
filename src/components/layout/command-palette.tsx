@@ -4,15 +4,12 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/components/ui/cn";
 import { Icon } from "@/components/ui/icon";
-import { toBase, type Pack } from "@/lib/pack";
 import { ITEMS } from "./quick-create";
 import type { NavItem } from "./nav";
 
 interface Found {
-  materials: { id: string; code: string; name: string; unit: string; onHand: number; packs: Pack[] }[];
-  equipment: { id: string; code: string; name: string; status: string }[];
+  employees: { id: string; code: string; name: string; dept: string | null }[];
   documents: { kind: string; href: string; docNo: string; title: string; status: string }[];
-  vehicles: { id: string; plateNo: string; title: string }[];
 }
 interface Entry {
   key: string;
@@ -23,15 +20,15 @@ interface Entry {
   href: string;
 }
 
-const EMPTY: Found = { materials: [], equipment: [], documents: [], vehicles: [] };
+const EMPTY: Found = { employees: [], documents: [] };
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
 
 /**
- * Command bar (v1.45, phase 4 of the v2 structure). Ctrl+K anywhere (or click the search box): type a page name, a
- * code or document number, or a short command —
- *   เบิก <วัสดุ> [จำนวน] [หน่วย]   → new requisition with that line filled in (packs converted: 2 โหล = 24 ชิ้น)
- *   แจ้งซ่อม <อุปกรณ์>            → new repair report for that piece of equipment
- *   รับของ / รับสินค้า <เลขที่ PO>  → the purchase order, ready to receive
+ * Command bar. Ctrl+K anywhere (or click the search box): type a page name, an employee code or name, a document
+ * number, or a short command —
+ *   ลงเวลา <พนักงาน>  → clock in/out for that employee
+ *   ลา <พนักงาน>      → new leave record for that employee
+ *   OT <พนักงาน>      → new OT request for that employee
  * ↑ ↓ to move, Enter to open, Esc to close. Only what the user may see or do is offered.
  */
 export function CommandPalette({ nav, permissions }: { nav: NavItem[]; permissions: string[] }) {
@@ -71,20 +68,12 @@ export function CommandPalette({ nav, permissions }: { nav: NavItem[]; permissio
     if (!open && d.open) d.close();
   }, [open]);
 
-  // Command words are stripped before searching records ("เบิก ถุงมือ 2 โหล" searches "ถุงมือ").
+  // Command words are stripped before searching ("ลา สมชาย" searches "สมชาย").
   const parsed = useMemo(() => {
     const t = text.trim();
-    const m = t.match(/^(เบิก|แจ้งซ่อม|ซ่อม|รับของ|รับสินค้า)\s*(.*)$/);
-    if (!m) return { verb: "", rest: t, qty: null as number | null, unit: "" };
-    let rest = m[2];
-    const q = rest.match(/\s(\d+(?:\.\d+)?)\s*([^\d\s]*)\s*$/);
-    let qty: number | null = null, unit = "";
-    if (q) {
-      qty = Number(q[1]);
-      unit = q[2];
-      rest = rest.slice(0, q.index).trim();
-    }
-    return { verb: m[1], rest, qty, unit };
+    const m = t.match(/^(ลงเวลา|ลา|OT|โอที)\s+(.*)$/i);
+    if (!m) return { verb: "", rest: t };
+    return { verb: m[1].toUpperCase() === "โอที" ? "OT" : m[1].toUpperCase() === "OT" ? "OT" : m[1], rest: m[2].trim() };
   }, [text]);
 
   useEffect(() => {
@@ -108,35 +97,20 @@ export function CommandPalette({ nav, permissions }: { nav: NavItem[]; permissio
     const out: Entry[] = [];
     const t = norm(text);
     const { verb } = parsed;
-    if (verb === "เบิก" && permissions.includes("requisition:create"))
-      for (const m of found.materials) {
-        const base = parsed.qty != null ? toBase(parsed.qty, parsed.unit || m.unit, m.unit, m.packs) : 1;
-        if (base == null) continue;
-        const shown = parsed.qty != null && parsed.unit && parsed.unit !== m.unit ? `${parsed.qty} ${parsed.unit} (${base} ${m.unit})` : `${base} ${m.unit}`;
-        out.push({
-          key: `c-req-${m.id}`,
-          group: "คำสั่ง",
-          label: `สร้างใบเบิก: ${m.name} × ${shown}`,
-          hint: base > m.onHand ? `คงเหลือ ${m.onHand} ${m.unit} · ไม่พอ` : `คงเหลือ ${m.onHand} ${m.unit}`,
-          icon: "requisition",
-          href: `/requisitions/new?material=${m.id}&qty=${base}`,
-        });
-      }
-    if ((verb === "แจ้งซ่อม" || verb === "ซ่อม") && permissions.includes("maintenance:create"))
-      for (const e of found.equipment)
-        out.push({ key: `c-mt-${e.id}`, group: "คำสั่ง", label: `แจ้งซ่อม: ${e.code} ${e.name}`, icon: "maintenance", href: `/maintenance/new?equipmentId=${e.id}` });
-    if ((verb === "รับของ" || verb === "รับสินค้า") && permissions.includes("po:receive"))
-      for (const d of found.documents.filter((x) => x.kind === "ใบสั่งซื้อ"))
-        out.push({ key: `c-gr-${d.href}`, group: "คำสั่ง", label: `รับสินค้า: ${d.docNo} · ${d.title}`, icon: "purchase", href: d.href });
+    const cmd = (perm: string, label: string, icon: string, href: (id: string) => string) => {
+      if (!permissions.includes(perm)) return;
+      for (const e of found.employees) out.push({ key: `c-${label}-${e.id}`, group: "คำสั่ง", label: `${label}: ${e.code} ${e.name}`, icon, href: href(e.id) });
+    };
+    if (verb === "ลงเวลา") cmd("time:clock_self", "ลงเวลา", "pin", (id) => `/time?employee=${id}`);
+    if (verb === "ลา") cmd("leave:request", "แจ้งลา", "leave", (id) => `/leave/new?employee=${id}`);
+    if (verb === "OT") cmd("ot:request", "ขอ OT", "timer", (id) => `/ot/new?employee=${id}`);
     if (!verb) {
       for (const n of nav.filter((x) => !t || norm(`${x.label} ${x.description ?? ""}`).includes(t)).slice(0, t ? 5 : 6))
         out.push({ key: `p-${n.href}`, group: "หน้า", label: n.label, hint: n.description, icon: n.icon, href: n.href });
       for (const c of ITEMS.filter((i) => permissions.includes(i.perm) && (!t || norm(i.label).includes(t))).slice(0, t ? 4 : 5))
         out.push({ key: `a-${c.href}`, group: "สร้างเอกสาร", label: c.label, icon: c.icon, href: c.href });
-      for (const m of found.materials) out.push({ key: `m-${m.id}`, group: "วัสดุ", label: `${m.code} · ${m.name}`, hint: `คงเหลือ ${m.onHand} ${m.unit}`, icon: "materials", href: `/materials/${m.id}` });
-      for (const e of found.equipment) out.push({ key: `e-${e.id}`, group: "อุปกรณ์", label: `${e.code} · ${e.name}`, icon: "equipment", href: `/equipment/${e.id}` });
-      for (const d of found.documents) out.push({ key: `d-${d.href}`, group: "เอกสาร", label: `${d.docNo} · ${d.title}`, hint: d.kind, icon: "report", href: d.href });
-      for (const v of found.vehicles) out.push({ key: `v-${v.id}`, group: "รถยนต์", label: `${v.plateNo}${v.title ? ` · ${v.title}` : ""}`, icon: "vehicle", href: `/vehicles/${v.id}` });
+      for (const e of found.employees) out.push({ key: `e-${e.id}`, group: "พนักงาน", label: `${e.code} · ${e.name}`, hint: e.dept ?? undefined, icon: "users", href: `/employees/${e.id}` });
+      for (const d of found.documents) out.push({ key: `d-${d.href}`, group: "เอกสาร", label: `${d.docNo} · ${d.title}`, hint: d.kind, icon: "file", href: d.href });
     }
     return out;
   }, [text, parsed, found, nav, permissions]);
@@ -144,12 +118,6 @@ export function CommandPalette({ nav, permissions }: { nav: NavItem[]; permissio
   useEffect(() => setSel(0), [text]);
   const go = (e?: Entry) => {
     if (!e) {
-      if (text.trim()) {
-        const to = `/search?q=${encodeURIComponent(text.trim())}`;
-        // already on /search: a same-page query change does not show in the production build (see SamePageLinks)
-        if (window.location.pathname === "/search") window.location.assign(to);
-        else router.push(to);
-      }
       setOpen(false);
       return;
     }
@@ -192,7 +160,7 @@ export function CommandPalette({ nav, permissions }: { nav: NavItem[]; permissio
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={onKey}
-          placeholder="ค้นหา หรือพิมพ์คำสั่ง เช่น เบิก ถุงมือ 2 โหล"
+          placeholder="ค้นหาหน้า พนักงาน เลขที่เอกสาร หรือพิมพ์คำสั่ง เช่น ลา สมชาย"
           className="h-12 min-w-0 flex-1 bg-transparent text-[15px] outline-none"
           aria-label="ค้นหาหรือพิมพ์คำสั่ง"
           autoComplete="off"
@@ -202,7 +170,7 @@ export function CommandPalette({ nav, permissions }: { nav: NavItem[]; permissio
       <ul className="scroll-thin max-h-[52vh] overflow-y-auto p-2" role="listbox">
         {entries.length === 0 && (
           <li className="px-3 py-6 text-center text-sm text-muted">
-            {text.trim() ? "ไม่พบ · กด Enter เพื่อค้นหาทั้งระบบ" : "พิมพ์ชื่อหน้า รหัส เลขที่เอกสาร หรือคำสั่ง"}
+            {text.trim() ? "ไม่พบรายการที่ตรงกัน" : "พิมพ์ชื่อหน้า รหัสหรือชื่อพนักงาน เลขที่เอกสาร หรือคำสั่ง"}
           </li>
         )}
         {entries.map((e, i) => {
@@ -230,7 +198,7 @@ export function CommandPalette({ nav, permissions }: { nav: NavItem[]; permissio
       </ul>
       <div className="flex flex-wrap gap-x-4 gap-y-1 border-t border-line bg-surface px-4 py-2 text-[11.5px] text-muted">
         <span>↑ ↓ เลือก · Enter เปิด</span>
-        <span>คำสั่ง: เบิก … · แจ้งซ่อม … · รับของ PO-…</span>
+        <span>คำสั่ง: ลงเวลา … · ลา … · OT …</span>
       </div>
     </dialog>
   );

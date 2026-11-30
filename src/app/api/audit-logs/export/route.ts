@@ -2,7 +2,7 @@ import { withApi } from "@/lib/api";
 import { writeAudit } from "@/lib/audit";
 import { csvResponse, toCsv } from "@/lib/csv";
 import { inTransaction, prisma } from "@/lib/db";
-import { csvValue } from "@/services/reports";
+import { fmtDateTime } from "@/lib/format";
 import { AUDIT_ACTION_LABEL, AUDIT_MODULE_LABEL, auditWhere } from "@/services/audit-log";
 
 const LIMIT = 20_000;
@@ -13,7 +13,7 @@ export const GET = withApi({ permission: ["audit:read", "report:export"] }, asyn
   const body = toCsv(
     ["วันเวลา", "ผู้ดำเนินการ", "กิจกรรม", "โมดูล", "เลขที่อ้างอิง", "หมายเหตุ", "ค่าเดิม", "ค่าใหม่", "IP"],
     rows.map((l) => [
-      csvValue("datetime", l.createdAt),
+      fmtDateTime(l.createdAt),
       l.actorName,
       AUDIT_ACTION_LABEL[l.action] ?? l.action,
       AUDIT_MODULE_LABEL[l.module] ?? l.module,

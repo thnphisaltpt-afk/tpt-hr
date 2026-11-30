@@ -2,70 +2,46 @@ import { withApi } from "@/lib/api";
 import { can } from "@/lib/authz";
 import { prisma } from "@/lib/db";
 
+const STATUS_TH: Record<string, string> = { PENDING: "รออนุมัติ", APPROVED: "อนุมัติแล้ว", REJECTED: "ไม่อนุมัติ", CANCELLED: "ยกเลิก" };
+
 /**
- * Command bar lookup (v1.45): records matching what was typed, only those the user may see, a few per kind.
- * Materials carry their unit and pack units so "เบิก ถุงมือ 2 โหล" can be turned into a quantity in the browser.
+ * Command bar lookup: records matching what was typed, only those the user may see, a few per kind.
+ * Someone without employee:read finds only themselves.
  */
 export const GET = withApi({}, async ({ actor, query }) => {
   const q = (query.get("q") ?? "").trim().slice(0, 80);
-  if (q.length < 1) return { materials: [], equipment: [], documents: [], vehicles: [] };
+  if (q.length < 1) return { employees: [], documents: [] };
   const like = { contains: q, mode: "insensitive" as const };
-  const [materials, equipment, reqs, pos, repairs, vehicles] = await Promise.all([
-    can(actor, "material:read")
-      ? prisma.material.findMany({
-          where: { status: "ACTIVE", OR: [{ code: like }, { name: like }] },
-          take: 5,
-          orderBy: { code: "asc" },
-          select: { id: true, code: true, name: true, quantityOnHand: true, unit: { select: { name: true } }, packUnits: { select: { name: true, factor: true } } },
-        })
-      : [],
-    can(actor, "equipment:read")
-      ? prisma.equipment.findMany({
-          where: { status: { not: "RETIRED" }, OR: [{ code: like }, { name: like }, { serialNumber: like }] },
-          take: 5,
-          orderBy: { code: "asc" },
-          select: { id: true, code: true, name: true, status: true },
-        })
-      : [],
-    prisma.requisition.findMany({
-      where: { OR: [{ docNo: like }, { purpose: like }], ...(can(actor, "requisition:read_all") ? {} : { requesterId: actor.id }) },
-      take: 4,
-      orderBy: { requestedAt: "desc" },
-      select: { id: true, docNo: true, purpose: true, status: true },
+  const mine = { employee: { userId: actor.id } };
+  const [employees, ots, leaves, warns] = await Promise.all([
+    prisma.employee.findMany({
+      where: { status: "ACTIVE", OR: [{ code: like }, { fullName: like }, { nickname: like }], ...(can(actor, "employee:read") ? {} : { userId: actor.id }) },
+      take: 6,
+      orderBy: { code: "asc" },
+      select: { id: true, code: true, fullName: true, department: { select: { name: true } } },
     }),
-    can(actor, "po:read")
-      ? prisma.purchaseOrder.findMany({
-          where: { OR: [{ docNo: like }, { supplier: { name: like } }] },
-          take: 4,
-          orderBy: { orderDate: "desc" },
-          select: { id: true, docNo: true, status: true, supplier: { select: { name: true } } },
-        })
-      : [],
-    prisma.maintenanceOrder.findMany({
-      where: { OR: [{ docNo: like }, { symptom: like }], ...(can(actor, "maintenance:read") ? {} : { reporterId: actor.id }) },
+    prisma.otRequest.findMany({
+      where: { docNo: like, ...(can(actor, "ot:read_all") ? {} : mine) },
       take: 4,
-      orderBy: { reportedAt: "desc" },
-      select: { id: true, docNo: true, symptom: true, status: true },
+      orderBy: { workDate: "desc" },
+      select: { id: true, docNo: true, status: true, employee: { select: { fullName: true } } },
     }),
-    can(actor, "vehicle:read")
-      ? prisma.vehicle.findMany({ where: { OR: [{ plateNo: like }, { brand: like }, { model: like }] }, take: 4, select: { id: true, plateNo: true, brand: true, model: true } })
+    prisma.leaveRecord.findMany({
+      where: { docNo: like, ...(can(actor, "leave:read_all") ? {} : mine) },
+      take: 4,
+      orderBy: { fromDate: "desc" },
+      select: { id: true, docNo: true, type: true, status: true, employee: { select: { fullName: true } } },
+    }),
+    can(actor, "warning:read")
+      ? prisma.warningLetter.findMany({ where: { docNo: like }, take: 4, orderBy: { date: "desc" }, select: { id: true, docNo: true, type: true, status: true } })
       : [],
   ]);
   return {
-    materials: materials.map((m) => ({
-      id: m.id,
-      code: m.code,
-      name: m.name,
-      unit: m.unit.name,
-      onHand: Number(m.quantityOnHand),
-      packs: m.packUnits.map((p) => ({ name: p.name, factor: Number(p.factor) })),
-    })),
-    equipment,
+    employees: employees.map((e) => ({ id: e.id, code: e.code, name: e.fullName, dept: e.department?.name ?? null })),
     documents: [
-      ...reqs.map((r) => ({ kind: "ใบเบิก", href: `/requisitions/${r.id}`, docNo: r.docNo, title: r.purpose, status: r.status })),
-      ...pos.map((p) => ({ kind: "ใบสั่งซื้อ", href: `/purchase-orders/${p.id}`, docNo: p.docNo, title: p.supplier.name, status: p.status })),
-      ...repairs.map((m) => ({ kind: "งานซ่อม", href: `/maintenance/${m.id}`, docNo: m.docNo, title: m.symptom, status: m.status })),
+      ...ots.map((o) => ({ kind: "ใบขอ OT", href: `/ot/${o.id}`, docNo: o.docNo ?? "-", title: o.employee.fullName, status: STATUS_TH[o.status] ?? o.status })),
+      ...leaves.map((l) => ({ kind: l.type, href: `/leave/${l.id}`, docNo: l.docNo ?? "-", title: l.employee.fullName, status: STATUS_TH[l.status] ?? l.status })),
+      ...warns.map((w) => ({ kind: "หนังสือตักเตือน", href: `/warnings/${w.id}`, docNo: w.docNo, title: w.type, status: w.status })),
     ],
-    vehicles: vehicles.map((v) => ({ id: v.id, plateNo: v.plateNo, title: [v.brand, v.model].filter(Boolean).join(" ") })),
   };
 });

@@ -21,7 +21,7 @@ async function collect(root: string, rel = ""): Promise<{ name: string; data: Bu
       if (!SKIP_DIRS.has(e.name) && !e.name.startsWith(".pgdata") && !e.name.startsWith(".next")) out.push(...(await collect(root, r)));
     } else if (e.isFile() && !SKIP_FILES.has(e.name)) {
       const full = path.join(root, r);
-      out.push({ name: `EquipManage/${r}`, data: await readFile(full), modified: (await stat(full)).mtime });
+      out.push({ name: `TPT-HR/${r}`, data: await readFile(full), modified: (await stat(full)).mtime });
     }
   }
   return out;
@@ -31,12 +31,12 @@ export async function buildInstallPackage(actor: Actor) {
   assertCan(actor, "backup:manage");
   const backup = await createBackup(actor);
   const root = process.cwd();
-  const files = (await collect(root)).filter((f) => !/^EquipManage\/งานค้าง/.test(f.name));
+  const files = (await collect(root)).filter((f) => !/^TPT-HR\/งานค้าง/.test(f.name));
   const bytes = await readFile(path.join(backupDir(), backup.fileName));
-  files.push({ name: `EquipManage/ข้อมูลสำรอง/${backup.fileName}`, data: bytes, modified: new Date() });
+  files.push({ name: `TPT-HR/ข้อมูลสำรอง/${backup.fileName}`, data: bytes, modified: new Date() });
   const zip = zipFiles(files);
   const stamp = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10).replace(/-/g, "");
-  const fileName = `EquipManage-install-${stamp}.zip`;
+  const fileName = `TPT-HR-install-${stamp}.zip`;
   await prisma.$transaction((tx) =>
     writeAudit(tx, actor, { action: "EXPORT", module: "backup", refDocNo: fileName, note: `ดาวน์โหลดไฟล์ติดตั้ง (${files.length} ไฟล์, ข้อมูล ${backup.fileName})` }),
   );

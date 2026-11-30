@@ -1,11 +1,6 @@
 import { prisma } from "@/lib/db";
 import { can, type Actor } from "@/lib/authz";
-import { pmStatus } from "@/lib/equipment-pm";
-import { warrantySoonRange } from "@/lib/equipment-warranty";
-import { vehicleReminders } from "@/lib/vehicle-reminders";
-import { OPEN_MAINTENANCE } from "./equipment";
-import { pmDueEquipment } from "./notification";
-import { currentMileages } from "./vehicle";
+import { addDays, todayDate } from "@/lib/workday";
 
 /** One line of "งานวันนี้": what to do, how many, where to do it. */
 export interface TodayTask {
@@ -15,111 +10,73 @@ export interface TodayTask {
   unit: string;
   href: string;
   icon: string;
-  /** Late work (overdue loans, PM past due, vehicle documents expired) is listed first and marked red. */
+  /** Late work (missing clock-outs, expired certificates) is listed first and marked red. */
   urgent?: boolean;
 }
 
-const OUT_LOAN = ["ON_LOAN", "PARTIALLY_RETURNED"] as const;
+/** Days before a certificate expires that it shows up as "ใกล้หมดอายุ". */
+export const TRAINING_SOON_DAYS = 30;
+/** How far back a missing clock-out is still chased. */
+export const MISSING_OUT_DAYS = 7;
+/** Device clock off by more than this many seconds is reported to HR. */
+export const CLOCK_SKEW_LIMIT_S = 120;
+
+/** Employees with a clock-in but no clock-out on a past day of the last week: [{ employeeId, workDate }]. */
+export async function missingClockOuts(now = new Date()) {
+  const today = todayDate(now);
+  return prisma.$queryRaw<{ employee_id: string; work_date: Date }[]>`
+    SELECT i.employee_id, i.work_date FROM time_logs i
+    WHERE i.kind = 'IN' AND i.work_date >= ${addDays(today, -MISSING_OUT_DAYS)} AND i.work_date < ${today}
+      AND NOT EXISTS (SELECT 1 FROM time_logs o WHERE o.kind = 'OUT' AND o.employee_id = i.employee_id AND o.work_date = i.work_date)
+    GROUP BY i.employee_id, i.work_date`;
+}
+
+/** Active employees with no clock-in today and no leave covering today. */
+export async function notClockedInToday(now = new Date()) {
+  const today = todayDate(now);
+  return prisma.employee.count({
+    where: {
+      status: "ACTIVE",
+      timeLogs: { none: { workDate: today, kind: "IN" } },
+      leaves: { none: { fromDate: { lte: today }, toDate: { gte: today }, status: { in: ["APPROVED", "PENDING"] } } },
+    },
+  });
+}
 
 /**
- * The work waiting for this user today (v1.32), from live data and only for what their role may act on.
- * Shown once a day as a popup after sign-in and from the "งานวันนี้" button in the top bar.
+ * The work waiting for this user today, from live data and only for what their role may act on.
+ * Shown once a day as a popup after sign-in, from the "งานวันนี้" button, and on "งานของฉัน".
  * Counts only: each line links to the list where the work is done. Lines with nothing to do are left out.
  */
 export async function todayTasks(actor: Actor, now = new Date()): Promise<TodayTask[]> {
   const has = (p: Parameters<typeof can>[1]) => can(actor, p);
-  const count = async (on: boolean, q: () => Promise<number>) => (on ? q() : 0);
+  const today = todayDate(now);
+  const soon = addDays(today, TRAINING_SOON_DAYS);
+  const notMine = { OR: [{ requestedById: null }, { requestedById: { not: actor.id } }] };
+  const isHoliday = await prisma.holiday.findUnique({ where: { date: today }, select: { id: true } });
 
-  const [
-    reqApprove,
-    reqIssue,
-    poApprove,
-    poReceive,
-    mtApprove,
-    mtOpen,
-    returns,
-    stocktakes,
-    overdueAll,
-    overdueMine,
-    lowStock,
-    pm,
-    vehicles,
-    warranty,
-  ] = await Promise.all([
-    count(has("requisition:approve"), () => prisma.requisition.count({ where: { status: "PENDING_APPROVAL" } })),
-    count(has("stock:issue"), () =>
-      prisma.requisition.count({ where: { status: { in: ["APPROVED", "PARTIALLY_ISSUED"] } } }),
-    ),
-    count(has("po:approve"), () => prisma.purchaseOrder.count({ where: { status: "PENDING_APPROVAL" } })),
-    count(has("po:receive"), () =>
-      prisma.purchaseOrder.count({ where: { status: { in: ["ORDERED", "PARTIALLY_RECEIVED"] } } }),
-    ),
-    count(has("maintenance:approve"), () => prisma.maintenanceOrder.count({ where: { status: "PENDING_APPROVAL" } })),
-    count(has("maintenance:work"), () =>
-      prisma.maintenanceOrder.count({
-        where: { status: { in: [...OPEN_MAINTENANCE].filter((s) => s !== "PENDING_APPROVAL") } },
-      }),
-    ),
-    count(has("return:inspect"), () => prisma.materialReturn.count({ where: { status: "SUBMITTED" } })),
-    count(has("stocktake:approve"), () => prisma.stocktakeSession.count({ where: { status: "SUBMITTED" } })),
-    count(has("loan:handle"), () =>
-      prisma.loan.count({ where: { status: { in: [...OUT_LOAN] }, dueAt: { lt: now }, items: { some: {} } } }),
-    ),
-    // Everyone else: only their own loans past the return date.
-    count(!has("loan:handle"), () =>
-      prisma.loan.count({
-        where: { borrowerId: actor.id, status: { in: [...OUT_LOAN] }, dueAt: { lt: now }, items: { some: {} } },
-      }),
-    ),
-    has("material:write") || has("po:write")
-      ? prisma
-          .$queryRaw<{ n: bigint }[]>`
-            SELECT count(*) n FROM materials
-            WHERE status = 'ACTIVE' AND reuse_of_id IS NULL AND quantity_on_hand <= min_quantity`
-          .then((r) => Number(r[0]?.n ?? 0))
+  const [otPending, leavePending, signups, missingOut, notIn, trainExpired, trainSoon, skewed] = await Promise.all([
+    has("ot:approve") ? prisma.otRequest.count({ where: { status: "PENDING", ...notMine } }) : 0,
+    has("leave:approve") ? prisma.leaveRecord.count({ where: { status: "PENDING", ...notMine } }) : 0,
+    has("user:manage") ? prisma.user.count({ where: { isActive: false, signupRequestedAt: { not: null } } }) : 0,
+    has("time:write") ? missingClockOuts(now).then((r) => r.length) : 0,
+    has("time:read_all") && !isHoliday ? notClockedInToday(now) : 0,
+    has("training:write") ? prisma.trainingRecord.count({ where: { expiryDate: { lt: today }, employee: { status: "ACTIVE" } } }) : 0,
+    has("training:write") ? prisma.trainingRecord.count({ where: { expiryDate: { gte: today, lte: soon }, employee: { status: "ACTIVE" } } }) : 0,
+    has("time:devices")
+      ? prisma.scanDevice.count({ where: { isActive: true, OR: [{ clockSkewS: { gt: CLOCK_SKEW_LIMIT_S } }, { clockSkewS: { lt: -CLOCK_SKEW_LIMIT_S } }] } })
       : 0,
-    has("maintenance:read") && (has("maintenance:work") || has("equipment:write")) ? pmDueEquipment(now) : [],
-    has("vehicle:manage") ? vehicleDue(now) : { late: 0, soon: 0 },
-    count(has("equipment:write") || has("maintenance:work"), () =>
-      prisma.equipment.count({ where: { status: { notIn: ["RETIRED", "LOST"] }, warrantyUntil: warrantySoonRange(now) } }),
-    ),
   ]);
-  const pmLate = pm.filter((e) => pmStatus(e.nextPmAt, now)?.state === "overdue").length;
 
   const tasks: TodayTask[] = [
-    { key: "loan-overdue", label: "อุปกรณ์เกินกำหนดคืน", count: overdueAll, unit: "ใบ", href: "/loans/return", icon: "loan", urgent: true },
-    { key: "loan-mine", label: "อุปกรณ์ที่คุณยืมเกินกำหนดคืน", count: overdueMine, unit: "ใบ", href: "/loans?status=OVERDUE", icon: "loan", urgent: true },
-    { key: "pm-late", label: "อุปกรณ์เลยรอบบำรุงรักษา", count: pmLate, unit: "รายการ", href: "/maintenance#pm-due", icon: "construction", urgent: true },
-    { key: "vehicle-late", label: "รถเลยกำหนดภาษี/พ.ร.บ./ประกัน/เช็กระยะ", count: vehicles.late, unit: "รายการ", href: "/vehicles", icon: "vehicle", urgent: true },
-    { key: "req-approve", label: "ใบเบิกรออนุมัติ", count: reqApprove, unit: "ใบ", href: "/requisitions/approve", icon: "requisition" },
-    { key: "req-issue", label: "ใบเบิกรอจ่ายของ", count: reqIssue, unit: "ใบ", href: "/requisitions/issue", icon: "materials" },
-    { key: "po-approve", label: "ใบสั่งซื้อรออนุมัติ", count: poApprove, unit: "ใบ", href: "/purchase-orders/approve", icon: "purchase" },
-    { key: "po-receive", label: "ใบสั่งซื้อรอรับสินค้า", count: poReceive, unit: "ใบ", href: "/purchase-orders/receive", icon: "purchase" },
-    { key: "mt-approve", label: "งานซ่อมรออนุมัติ", count: mtApprove, unit: "ใบ", href: "/maintenance/approve", icon: "maintenance" },
-    { key: "mt-open", label: "งานซ่อมที่ยังไม่เสร็จ", count: mtOpen, unit: "ใบ", href: "/maintenance?status=OPEN", icon: "maintenance" },
-    { key: "pm-soon", label: "อุปกรณ์ถึงรอบบำรุงรักษาใน 7 วัน", count: pm.length - pmLate, unit: "รายการ", href: "/maintenance#pm-due", icon: "construction" },
-    { key: "warranty", label: "อุปกรณ์ใกล้หมดประกัน (30 วัน)", count: warranty, unit: "ชิ้น", href: "/equipment?warranty=soon", icon: "equipment" },
-    { key: "low-stock", label: "วัสดุใกล้หมด/หมดสต็อก", count: lowStock, unit: "รายการ", href: "/materials?stockStatus=LOW", icon: "alert" },
-    { key: "returns", label: "วัสดุคืนรอตรวจรับ", count: returns, unit: "ใบ", href: "/material-returns/inspect", icon: "return" },
-    { key: "stocktakes", label: "ใบตรวจนับรออนุมัติ", count: stocktakes, unit: "ใบ", href: "/stocktakes?status=SUBMITTED", icon: "stocktake" },
-    { key: "vehicle-soon", label: "รถใกล้ครบกำหนดภาษี/พ.ร.บ./ประกัน/เช็กระยะ", count: vehicles.soon, unit: "รายการ", href: "/vehicles", icon: "vehicle" },
+    { key: "missing-out", label: "ลืมลงเวลาออกงาน", count: missingOut, unit: "รายการ", href: "/attendance?missing=out", icon: "pin", urgent: true },
+    { key: "training-expired", label: "ใบเซอร์หมดอายุแล้ว", count: trainExpired, unit: "ใบ", href: "/training?expiry=expired", icon: "award", urgent: true },
+    { key: "ot-pending", label: "OT รออนุมัติ", count: otPending, unit: "ใบ", href: "/ot?status=PENDING", icon: "timer" },
+    { key: "leave-pending", label: "ใบลารออนุมัติ", count: leavePending, unit: "ใบ", href: "/leave?status=PENDING", icon: "leave" },
+    { key: "signup", label: "ผู้สมัครใช้งานรออนุมัติ", count: signups, unit: "คน", href: "/settings/users?status=pending", icon: "users" },
+    { key: "not-in", label: "ยังไม่ลงเวลาเข้างานวันนี้", count: notIn, unit: "คน", href: "/time?show=absent", icon: "pin" },
+    { key: "training-soon", label: `ใบเซอร์หมดอายุใน ${TRAINING_SOON_DAYS} วัน`, count: trainSoon, unit: "ใบ", href: "/training?expiry=soon", icon: "award" },
+    { key: "device-clock", label: "นาฬิกาเครื่องสแกนไม่ตรง", count: skewed, unit: "เครื่อง", href: "/scan/devices", icon: "device" },
   ];
   return tasks.filter((t) => t.count > 0);
-}
-
-/** Vehicle documents and services past due (late) or coming up (soon), across active vehicles. */
-async function vehicleDue(now: Date) {
-  const vehicles = await prisma.vehicle.findMany({
-    where: { isActive: true, disposedAt: null },
-    select: { id: true, taxDueAt: true, actDueAt: true, insuranceDueAt: true, nextServiceKm: true, nextServiceAt: true },
-  });
-  const miles = await currentMileages(vehicles.map((v) => v.id));
-  let late = 0;
-  let soon = 0;
-  for (const v of vehicles)
-    for (const r of vehicleReminders(v, miles.get(v.id) ?? null, now)) {
-      if (r.state === "overdue") late++;
-      else if (r.state === "soon") soon++;
-    }
-  return { late, soon };
 }

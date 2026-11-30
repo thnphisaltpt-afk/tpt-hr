@@ -1,5 +1,5 @@
 {
-  "name": "equipmanage",
+  "name": "tpt-hr",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -19,7 +19,6 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "vitest run -c vitest.e2e.config.ts",
-    "db:demo": "tsx scripts/dev-demo.ts",
     "notify:sync": "tsx scripts/sync-notifications.ts",
     "backup": "tsx scripts/backup.ts",
     "restore": "tsx scripts/restore.ts"

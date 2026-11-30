@@ -13,15 +13,14 @@ export type AuditAction =
   | "SUBMIT"
   | "APPROVE"
   | "REJECT"
-  | "RECEIVE"
-  | "ISSUE"
-  | "RETURN"
-  | "ADJUST"
+  | "CLOCK"
+  | "SCAN"
   | "STATUS_CHANGE"
   | "PERMISSION_CHANGE"
   | "EXPORT"
   | "BACKUP"
-  | "RESTORE";
+  | "RESTORE"
+  | "IMPORT";
 
 interface AuditInput {
   action: AuditAction;

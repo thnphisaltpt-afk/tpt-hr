@@ -17,11 +17,12 @@ import { PageGuideButton } from "@/components/page-guide";
 import { QuickCreate } from "./quick-create";
 import { TodayTasks } from "./today-tasks";
 import { LaunchIntro } from "./launch-intro";
+
+const SHOW_LAUNCH_INTRO = false;
 import type { TodayTask } from "@/services/today";
 import { Icon3D } from "@/components/fx/icon-tile";
 import { PageFx } from "@/components/fx/page-fx";
 import { Logo } from "./logo";
-import { BackdateFocus } from "@/components/backdate-focus";
 import { OnboardingTour, startTour } from "@/components/onboarding-tour";
 import {
   NAV_GROUP_LABEL,
@@ -161,11 +162,11 @@ export function AppShell({
         )}
         {children}
       </main>
-      <BackdateFocus />
       <PeekPanel />
       <CommandPalette nav={nav} permissions={tour.permissions} />
       <OnboardingTour {...tour} name={user.fullName} brand={brand.name} />
-      {launch && (
+      {/* The 3D launch keynote shows EquipManage's warehouse and "EM" letters; off until an HR version is made. */}
+      {launch && SHOW_LAUNCH_INTRO && (
         <LaunchIntro
           username={user.username}
           name={user.fullName}
@@ -225,10 +226,7 @@ function Sidebar({
     },
     [],
   );
-  const productLine =
-    brand.name.trim().toLowerCase() === "equipmanage"
-      ? "Asset · Inventory"
-      : "EquipManage";
+  const productLine = "HR · Time · Payroll";
 
   return (
     <aside
@@ -477,7 +475,7 @@ function Sidebar({
           >
             v{APP_VERSION}
           </Link>
-          EquipManage
+          HR TPT
         </span>
         <button
           onClick={onToggleCollapsed}
@@ -511,13 +509,12 @@ const SUB_PAGE_LABEL: Record<string, string> = {
   users: "ผู้ใช้งาน",
   roles: "บทบาทและสิทธิ์",
   backup: "สำรองและกู้คืนข้อมูล",
-  "data-cleanup": "ลบข้อมูล",
   guide: "วิธีใช้งาน",
   manual: "คู่มือการใช้งาน",
   fuel: "บิลน้ำมัน",
 };
 
-/** Pages visited inside the app this tab session; > 1 means browser "back" stays in EquipManage. */
+/** Pages visited inside the app this tab session; > 1 means browser "back" stays in the app. */
 let inAppVisits = 0;
 
 /** Parent of a page: /x/id/edit → /x/id, /x/id → /x, /x → /dashboard. */

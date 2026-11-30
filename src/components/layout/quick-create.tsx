@@ -16,69 +16,12 @@ export const ITEMS: {
   icon: string;
   perm: string;
 }[] = [
-  {
-    label: "สร้างใบเบิก",
-    href: "/requisitions/new",
-    key: "R",
-    icon: "requisition",
-    perm: "requisition:create",
-  },
-  {
-    label: "แจ้งซ่อม",
-    href: "/maintenance/new",
-    key: "M",
-    icon: "maintenance",
-    perm: "maintenance:create",
-  },
-  {
-    label: "เบิกรถ",
-    href: "/vehicle-trips/new",
-    key: "T",
-    icon: "vehicle",
-    perm: "vehicle:use",
-  },
-  {
-    label: "บันทึกบิลน้ำมัน",
-    href: "/vehicle-trips/fuel",
-    key: "F",
-    icon: "fuel",
-    perm: "vehicle:manage",
-  },
-  {
-    label: "คืนวัสดุเหลือใช้",
-    href: "/material-returns/new",
-    key: "C",
-    icon: "return",
-    perm: "return:create",
-  },
-  {
-    label: "สร้างใบสั่งซื้อ",
-    href: "/purchase-orders/new",
-    key: "P",
-    icon: "purchase",
-    perm: "po:write",
-  },
-  {
-    label: "เพิ่มวัสดุ",
-    href: "/materials/new",
-    key: "W",
-    icon: "materials",
-    perm: "material:write",
-  },
-  {
-    label: "เพิ่มอุปกรณ์",
-    href: "/equipment/new",
-    key: "E",
-    icon: "equipment",
-    perm: "equipment:write",
-  },
-  {
-    label: "สร้างใบตรวจนับ",
-    href: "/stocktakes/new",
-    key: "S",
-    icon: "check",
-    perm: "stocktake:count",
-  },
+  { label: "ลงเวลาเข้า-ออกงาน", href: "/time", key: "T", icon: "pin", perm: "time:clock_self" },
+  { label: "ขอ OT", href: "/ot/new", key: "O", icon: "timer", perm: "ot:request" },
+  { label: "แจ้งลา", href: "/leave/new", key: "L", icon: "leave", perm: "leave:request" },
+  { label: "เพิ่มพนักงาน", href: "/employees/new", key: "E", icon: "users", perm: "employee:write" },
+  { label: "บันทึกเงินเบิก", href: "/advances/new", key: "A", icon: "expense", perm: "payroll:write" },
+  { label: "ออกหนังสือตักเตือน", href: "/warnings/new", key: "W", icon: "warning", perm: "warning:write" },
 ];
 
 export function QuickCreate({ permissions }: { permissions: string[] }) {

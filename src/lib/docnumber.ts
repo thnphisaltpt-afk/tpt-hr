@@ -1,28 +1,26 @@
 import type { Tx } from "./db";
 import { tzParts } from "./time";
 
-/** Document types and their default prefixes (SRS 17.3). Prefix and pattern are editable per type in settings. */
+/** Document types and their default prefixes. Prefix and pattern are editable per type in settings. */
 export const DOC_TYPES = {
-  EQ: "EQ", // equipment code
-  MAT: "MAT", // material code
-  REQ: "REQ", // requisition
-  BOR: "BOR", // equipment loan
-  RET: "RET", // material return
-  PO: "PO", // purchase order
-  GR: "GR", // goods receipt
-  REP: "REP", // maintenance order
-  STK: "STK", // stocktake
-  STX: "STX", // stock transaction
-  VT: "VT", // vehicle trip (ใบเบิกรถ)
-  JOB: "JOB", // job (งาน) grouping several requisitions
+  EMP: "EMP", // employee code
+  OT: "OT", // OT request
+  LV: "LV", // leave record
+  ADV: "ADV", // salary advance
+  WRN: "WRN", // warning letter
+  HR: "HR", // HR form issued
 } as const;
 export type DocType = keyof typeof DOC_TYPES;
+
+/** Default per type: employee codes are EMP001…, HR forms use the Buddhist year as the company always has. */
+export const DEFAULT_PATTERNS: Partial<Record<DocType, string>> = { EMP: "{PREFIX}{SEQ:3}", HR: "{PREFIX}-{BBBB}-{SEQ:4}" };
 
 export const DEFAULT_PATTERN = "{PREFIX}-{YYYY}-{SEQ:4}";
 
 export function formatDocNo(pattern: string, prefix: string, year: number, month: number, seq: number): string {
   return pattern
     .replaceAll("{PREFIX}", prefix)
+    .replaceAll("{BBBB}", String(year + 543))
     .replaceAll("{YYYY}", String(year))
     .replaceAll("{YY}", String(year).slice(-2))
     .replaceAll("{MM}", String(month).padStart(2, "0"))
@@ -42,7 +40,7 @@ export async function nextDocNo(tx: Tx, docType: DocType, at: Date = new Date())
     VALUES (
       ${docType}, ${year},
       COALESCE((SELECT prefix FROM document_sequences WHERE doc_type = ${docType} ORDER BY year DESC LIMIT 1), ${DOC_TYPES[docType]}),
-      COALESCE((SELECT pattern FROM document_sequences WHERE doc_type = ${docType} ORDER BY year DESC LIMIT 1), ${DEFAULT_PATTERN}),
+      COALESCE((SELECT pattern FROM document_sequences WHERE doc_type = ${docType} ORDER BY year DESC LIMIT 1), ${DEFAULT_PATTERNS[docType] ?? DEFAULT_PATTERN}),
       1
     )
     ON CONFLICT (doc_type, year) DO UPDATE SET last_number = document_sequences.last_number + 1
@@ -52,7 +50,7 @@ export async function nextDocNo(tx: Tx, docType: DocType, at: Date = new Date())
 }
 
 /**
- * For master-data codes that users may also type by hand (equipment, materials): take the next number,
+ * For codes that users may also type by hand (employee codes): take the next number,
  * skipping any value already used. Safe under concurrency because the sequence row stays locked
  * until the caller's transaction commits.
  */

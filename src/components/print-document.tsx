@@ -58,7 +58,7 @@ export async function PrintDocument({
           <img src={`/api/attachments/${company.logoId}`} alt="" className="h-[15mm] w-[15mm] shrink-0 self-center object-contain" />
         )}
         <div className="min-w-0 flex-1">
-          <p className="text-[14.5px] font-bold leading-tight">{company?.name ?? "EquipManage"}</p>
+          <p className="text-[14.5px] font-bold leading-tight">{company?.name ?? "ระบบ HR TPT"}</p>
           {company &&
             companyHeaderLines(company).map((line) => (
               <p key={line} className="text-[10.5px] leading-snug text-gray-700">
@@ -97,7 +97,7 @@ export async function PrintDocument({
   if (batch) return <div className="mb-6 print:mb-0 [&:not(:last-child)]:break-after-page">{sheet}</div>;
   return (
     <div className="min-h-screen bg-surface px-4 py-6 print:bg-white print:p-0">
-      <PrintPageStyle footer={`${company?.name ?? "EquipManage"} · ${footerLabel ?? title}`} />
+      <PrintPageStyle footer={`${company?.name ?? "ระบบ HR TPT"} · ${footerLabel ?? title}`} />
       <div className="mx-auto max-w-[210mm]">
         <PrintToolbar backHref={backHref} />
         {sheet}

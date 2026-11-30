@@ -3,8 +3,8 @@ import { COMPANY_TZ, tzParts } from "./time";
 
 type Num = Prisma.Decimal | number | string | null | undefined;
 
-// Gregorian calendar to match document numbers (EQ-2026-0001); Thai month names.
-const LOCALE = "th-TH-u-ca-gregory";
+// Thai Buddhist calendar (30 พ.ย. 2569), as the company's HR documents have always shown dates; 24-hour times.
+const LOCALE = "th-TH";
 
 const toNumber = (v: Num) => (v == null ? null : Number(v.toString()));
 
@@ -32,6 +32,7 @@ export function fmtDateTime(d: Date | string | null | undefined): string {
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+    hourCycle: "h23",
   });
 }
 
@@ -39,8 +40,8 @@ export function fmtDateTime(d: Date | string | null | undefined): string {
 export const dateInput = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : null);
 
 /** Today's date in company time as yyyy-mm-dd. */
-export function todayInput() {
-  const { year, month, day } = tzParts(new Date());
+export function todayInput(now = new Date()) {
+  const { year, month, day } = tzParts(now);
   return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
@@ -67,4 +68,5 @@ export function fmtDay(d: Date | string | null | undefined): string {
 
 export const THAI_MONTHS = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
 
-export const fmtMonth = (year: number, month: number) => `${THAI_MONTHS[month - 1]} ${year}`;
+/** "พฤศจิกายน 2569" from a Gregorian year and month. */
+export const fmtMonth = (year: number, month: number) => `${THAI_MONTHS[month - 1]} ${year + 543}`;

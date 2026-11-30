@@ -15,7 +15,6 @@ export default async function SettingsLayout({
           { href: "/settings", label: "ข้อมูลบริษัท" },
           { href: "/settings/master-data", label: "ข้อมูลพื้นฐาน" },
           { href: "/settings/document-codes", label: "รหัสเอกสาร" },
-          { href: "/settings/data-cleanup", label: "ลบข้อมูล" },
         ]
       : []),
     ...(can(actor, "user:manage")

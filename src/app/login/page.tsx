@@ -5,7 +5,6 @@ import { IconTile } from "@/components/fx/icon-tile";
 import { getCurrentActor } from "@/lib/auth/current";
 import { getBranding } from "@/lib/branding";
 import { APP_VERSION } from "@/lib/version";
-import { LoginFilm } from "./login-film";
 import { LoginForm } from "./login-form";
 
 export const metadata: Metadata = { title: "เข้าสู่ระบบ" };
@@ -16,7 +15,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const target = next && next.startsWith("/") && !next.startsWith("//") ? next : "/my-work";
   if (await getCurrentActor()) redirect(target);
   const brand = await getBranding();
-  const productLine = brand.name.trim().toLowerCase() === "equipmanage" ? "Asset & Inventory Management" : "EquipManage · Asset & Inventory";
+  const productLine = "HR · Time Attendance · Payroll";
 
   return (
     <main className="relative min-h-screen overflow-hidden bg-[#040914]">
@@ -26,8 +25,27 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <span className="absolute -left-24 top-[8%] h-96 w-96 rounded-full bg-blue-600/25 blur-3xl" />
         <span className="absolute -right-16 bottom-[6%] h-[28rem] w-[28rem] rounded-full bg-sky-500/15 blur-3xl" />
       </div>
-      <section className="absolute inset-0 hidden lg:block" aria-label={`แนะนำระบบ ${brand.name}`}>
-        <LoginFilm shift={0.22} />
+      {/* Left half on desktop: what the system is for, read top-left first. (EquipManage's 3D warehouse film is left out.) */}
+      <section className="pointer-events-none absolute inset-y-0 left-0 z-10 hidden w-[52%] flex-col justify-center pl-[8%] pr-10 lg:flex" aria-label={`แนะนำระบบ ${brand.name}`}>
+        <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-sky-300">บริษัท ธนไพศาลเพาเวอร์ เทค จำกัด</p>
+        <h2 className="mt-3 text-[40px] font-bold leading-[1.15] tracking-tight text-white">
+          ระบบ HR
+          <br />
+          และเวลาเข้างาน
+        </h2>
+        <p className="mt-4 max-w-md text-[15px] leading-relaxed text-white/65">ลงเวลา สแกนบัตร QR ลา OT และเงินเดือน ในที่เดียว ทุกเครื่องในบริษัทเห็นข้อมูลชุดเดียวกัน</p>
+        <ul className="mt-8 space-y-3 text-sm text-white/80">
+          {[
+            ["qr", "สแกนบัตร QR ได้หลายเครื่องพร้อมกัน"],
+            ["timer", "ขอ OT และแจ้งลา อนุมัติในระบบ"],
+            ["wallet", "คำนวณค่าแรง ประกันสังคม และพิมพ์สลิป"],
+          ].map(([icon, text]) => (
+            <li key={icon} className="flex items-center gap-3">
+              <IconTile icon={icon} size={34} />
+              {text}
+            </li>
+          ))}
+        </ul>
       </section>
       <div className="pointer-events-none relative z-10 hidden items-center justify-between gap-4 p-8 lg:flex xl:p-10">
         <div className="flex items-center gap-3">
@@ -62,11 +80,11 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
             <LoginForm next={target} brand={{ name: brand.name, logoUrl: brand.logoUrl }} />
             {/* v1.38: everyone should know their actions are on record — the strongest nudge to do the work carefully. */}
             <p className="mt-5 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2.5 text-xs leading-relaxed text-muted">
-              ทุกการบันทึก อนุมัติ จ่ายของ และรับของ ระบบเก็บชื่อผู้ใช้และวันเวลาไว้ในประวัติการดำเนินการ ตรวจสอบย้อนหลังได้
+              ทุกการลงเวลา บันทึก และอนุมัติ ระบบเก็บชื่อผู้ใช้และวันเวลาไว้ในประวัติการดำเนินการ ตรวจสอบย้อนหลังได้
               · ใช้บัญชีของตนเองเท่านั้น ห้ามบอกหรือใช้รหัสผ่านร่วมกับผู้อื่น
             </p>
           </div>
-          <p className="mt-6 text-center font-mono text-[11px] text-white/50 lg:hidden">EquipManage v{APP_VERSION}</p>
+          <p className="mt-6 text-center font-mono text-[11px] text-white/50 lg:hidden">HR TPT v{APP_VERSION}</p>
         </div>
       </div>
     </main>

@@ -3,7 +3,6 @@ import { prisma } from "@/lib/db";
 import { loadActor } from "@/lib/auth/session";
 import type { Actor } from "@/lib/authz";
 import { seedBase } from "../prisma/seed-base";
-import { postStockMovement } from "@/services/stock";
 
 export const TEST_PASSWORD = "Test1234";
 
@@ -21,57 +20,24 @@ export async function actor(username: string): Promise<Actor> {
 }
 
 export async function actors() {
-  const names = ["admin", "manager", "warehouse", "warehouse2", "purchasing", "employee", "auditor"] as const;
+  const names = ["admin", "hr", "supervisor", "accounting", "employee", "auditor"] as const;
   const list = await Promise.all(names.map((n) => actor(n)));
   return Object.fromEntries(names.map((n, i) => [n, list[i]])) as Record<(typeof names)[number], Actor>;
 }
 
 let seq = 0;
-/** Create a material, optionally with an opening balance posted through the ledger. */
-export async function makeMaterial(opts: { onHand?: number; min?: number; unitPrice?: number; by?: Actor; openedAt?: Date } = {}) {
-  const cat = await prisma.materialCategory.findFirstOrThrow();
-  const unit = await prisma.unit.findFirstOrThrow();
+/** Create an employee (made-up data). */
+export async function makeEmployee(opts: { payType?: "MONTHLY" | "DAILY"; payRate?: number; code?: string } = {}) {
   seq += 1;
-  const m = await prisma.material.create({
+  return prisma.employee.create({
     data: {
-      code: `T-${Date.now()}-${seq}`,
-      name: `วัสดุทดสอบ ${seq}`,
-      categoryId: cat.id,
-      unitId: unit.id,
-      minQuantity: opts.min ?? 0,
-      unitPrice: opts.unitPrice ?? 10,
+      code: opts.code ?? `T${Date.now().toString(36)}${seq}`,
+      fullName: `พนักงานทดสอบ ${seq}`,
+      payType: opts.payType ?? "DAILY",
+      payRate: opts.payRate ?? 400,
+      qrKey: `key${seq}`.padEnd(10, "x"),
     },
   });
-  if (opts.onHand) {
-    const by = opts.by ?? (await actor("admin"));
-    await prisma.$transaction((tx) =>
-      postStockMovement(tx, {
-        materialId: m.id,
-        type: "ADJUSTMENT",
-        qtyChange: opts.onHand!,
-        refModule: "manual",
-        refId: m.id,
-        refDocNo: "OPENING",
-        performedById: by.id,
-        occurredAt: opts.openedAt,
-        note: "ยอดยกมา (ทดสอบ)",
-      }),
-    );
-  }
-  return m;
 }
-
-/** Stock of a material's reusable twin ("…(ใช้ซ้ำ)"), "0" when it has none yet. */
-export async function twinOnHand(materialId: string) {
-  return (await prisma.material.findUnique({ where: { reuseOfId: materialId } }))?.quantityOnHand.toString() ?? "0";
-}
-
-export async function onHand(materialId: string): Promise<string> {
-  const m = await prisma.material.findUniqueOrThrow({ where: { id: materialId } });
-  return m.quantityOnHand.toString();
-}
-
-export const ledger = (materialId: string) =>
-  prisma.stockTransaction.findMany({ where: { materialId }, orderBy: { txNo: "asc" } });
 
 export const dec = (v: Prisma.Decimal | null | undefined) => (v == null ? null : v.toString());

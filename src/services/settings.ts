@@ -3,7 +3,7 @@ import { inTransaction, prisma, type Tx } from "@/lib/db";
 import { assertCan, type Actor } from "@/lib/authz";
 import { conflict, invalid, notFound } from "@/lib/errors";
 import { writeAudit } from "@/lib/audit";
-import { DEFAULT_PATTERN, DOC_TYPES, formatDocNo, type DocType } from "@/lib/docnumber";
+import { DEFAULT_PATTERN, DEFAULT_PATTERNS, DOC_TYPES, formatDocNo, type DocType } from "@/lib/docnumber";
 import { tzParts } from "@/lib/time";
 
 const text = (max: number) => z.preprocess((v) => (v === "" ? null : v), z.string().trim().max(max).nullable().optional());
@@ -29,7 +29,6 @@ export const companySchema = z.object({
   logoId: text(50),
   siteName: text(100),
   siteLogoId: text(50),
-  loanDueSoonDays: z.coerce.number().int().min(0).max(30).default(2),
   allowSelfApproval: z.boolean().default(false),
 });
 
@@ -81,11 +80,6 @@ export async function updateCompany(actor: Actor, input: z.input<typeof companyS
 
 export const MASTER_TYPES = {
   departments: { label: "แผนก", hasActive: true },
-  locations: { label: "สถานที่จัดเก็บ", hasActive: true },
-  "equipment-categories": { label: "ประเภทอุปกรณ์", hasActive: true },
-  "material-categories": { label: "ประเภทวัสดุ", hasActive: true },
-  units: { label: "หน่วยนับ", hasActive: false },
-  suppliers: { label: "ผู้จำหน่าย", hasActive: true },
 } as const;
 export type MasterType = keyof typeof MASTER_TYPES;
 
@@ -98,12 +92,6 @@ export const masterSchema = z.object({
     .regex(/^[A-Za-z0-9._-]+$/, "รหัสใช้ได้เฉพาะ A-Z, 0-9, . _ -"),
   name: z.string().trim().min(1, "กรุณาระบุชื่อ").max(200),
   isActive: z.boolean().default(true),
-  // Supplier-only fields; ignored for other types.
-  taxId: text(30),
-  contactName: text(200),
-  phone: text(50),
-  email: z.preprocess((v) => (v === "" ? null : v), z.string().trim().email("อีเมลไม่ถูกต้อง").max(200).nullable().optional()),
-  address: text(500),
 });
 
 type MasterRow = { id: string; code: string; name: string; isActive?: boolean } & Record<string, unknown>;
@@ -118,18 +106,13 @@ interface Delegate {
 function delegate(tx: Tx | typeof prisma, type: MasterType): Delegate {
   const map = {
     departments: tx.department,
-    locations: tx.location,
-    "equipment-categories": tx.equipmentCategory,
-    "material-categories": tx.materialCategory,
-    units: tx.unit,
-    suppliers: tx.supplier,
   } as const;
   return map[type] as unknown as Delegate;
 }
 
 function pick(type: MasterType, d: z.infer<typeof masterSchema>) {
   const base = { code: d.code, name: d.name, ...(MASTER_TYPES[type].hasActive ? { isActive: d.isActive } : {}) };
-  return type === "suppliers" ? { ...base, taxId: d.taxId ?? null, contactName: d.contactName ?? null, phone: d.phone ?? null, email: d.email ?? null, address: d.address ?? null } : base;
+  return base;
 }
 
 export function isMasterType(t: string): t is MasterType {
@@ -177,34 +160,22 @@ export async function updateMaster(actor: Actor, type: MasterType, id: string, i
 // ───────────────────────── Document numbers (SRS 17.3) ─────────────────────────
 
 export const DOC_TYPE_LABEL: Record<DocType, string> = {
-  EQ: "รหัสอุปกรณ์",
-  MAT: "รหัสวัสดุ",
-  REQ: "ใบเบิกวัสดุ",
-  BOR: "ใบยืมอุปกรณ์",
-  RET: "ใบคืนวัสดุ",
-  PO: "ใบสั่งซื้อ",
-  GR: "ใบรับสินค้า",
-  REP: "ใบแจ้งซ่อม",
-  STK: "ใบตรวจนับ",
-  STX: "ธุรกรรมสต็อก",
-  VT: "ใบเบิกรถ",
-  JOB: "งาน (รวมหลายใบเบิก)",
+  EMP: "รหัสพนักงาน",
+  OT: "ใบขอ OT",
+  LV: "ใบลา",
+  ADV: "ใบเบิกเงินล่วงหน้า",
+  WRN: "หนังสือตักเตือน",
+  HR: "แบบฟอร์ม HR",
 };
 
 /** Where each document number lives, to refuse a format whose next number already exists. */
 const DOC_TABLE: Record<DocType, [string, string]> = {
-  EQ: ["equipment", "code"],
-  MAT: ["materials", "code"],
-  REQ: ["requisitions", "doc_no"],
-  BOR: ["loans", "doc_no"],
-  RET: ["returns", "doc_no"],
-  PO: ["purchase_orders", "doc_no"],
-  GR: ["goods_receipts", "doc_no"],
-  REP: ["maintenance_orders", "doc_no"],
-  STK: ["stocktake_sessions", "doc_no"],
-  STX: ["stock_transactions", "tx_no"],
-  VT: ["vehicle_trips", "doc_no"],
-  JOB: ["jobs", "doc_no"],
+  EMP: ["employees", "code"],
+  OT: ["ot_requests", "doc_no"],
+  LV: ["leave_records", "doc_no"],
+  ADV: ["advances", "doc_no"],
+  WRN: ["warning_letters", "doc_no"],
+  HR: ["hr_documents", "doc_no"],
 };
 
 export const docFormatSchema = z.object({
@@ -219,7 +190,7 @@ export const docFormatSchema = z.object({
     .trim()
     .max(60)
     .refine((p) => /\{SEQ(:[1-8])?\}/.test(p), "รูปแบบต้องมี {SEQ} หรือ {SEQ:n} (n = 1–8)")
-    .refine((p) => p.replace(/\{(PREFIX|YYYY|YY|MM|SEQ(:[1-8])?)\}/g, "").match(/^[A-Za-z0-9/_.-]*$/) !== null, "ใช้ได้เฉพาะ {PREFIX} {YYYY} {YY} {MM} {SEQ:n} และตัวคั่น - / _ ."),
+    .refine((p) => p.replace(/\{(PREFIX|BBBB|YYYY|YY|MM|SEQ(:[1-8])?)\}/g, "").match(/^[A-Za-z0-9/_.-]*$/) !== null, "ใช้ได้เฉพาะ {PREFIX} {BBBB} (ปี พ.ศ.) {YYYY} {YY} {MM} {SEQ:n} และตัวคั่น - / _ ."),
 });
 
 async function numberExists(db: Tx | typeof prisma, t: DocType, value: string) {
@@ -236,9 +207,9 @@ export async function listDocFormats(now = new Date()) {
       const current = rows.find((r) => r.docType === t && r.year === year);
       const latest = current ?? rows.find((r) => r.docType === t);
       const prefix = latest?.prefix ?? DOC_TYPES[t];
-      const pattern = latest?.pattern ?? DEFAULT_PATTERN;
+      const pattern = latest?.pattern ?? DEFAULT_PATTERNS[t] ?? DEFAULT_PATTERN;
       const last = current?.lastNumber ?? 0;
-      // Codes typed by hand (equipment, materials) are skipped when issuing (nextFreeCode), so preview the same way.
+      // Codes typed by hand (employee codes) are skipped when issuing (nextFreeCode), so preview the same way.
       let seq = last + 1;
       while (seq < last + 200 && (await numberExists(prisma, t, formatDocNo(pattern, prefix, year, month, seq)))) seq++;
       return { docType: t, label: DOC_TYPE_LABEL[t], prefix, pattern, lastNumber: last, next: formatDocNo(pattern, prefix, year, month, seq) };
@@ -259,8 +230,8 @@ export async function updateDocFormat(actor: Actor, docType: string, input: z.in
   return inTransaction(async (tx) => {
     const current = await tx.documentSequence.findUnique({ where: { docType_year: { docType: t, year } } });
     const next = formatDocNo(data.pattern, data.prefix, year, month, (current?.lastNumber ?? 0) + 1);
-    // Equipment/material codes skip taken numbers anyway; for documents a clash would block every new document.
-    if (t !== "EQ" && t !== "MAT" && (await numberExists(tx, t, next))) throw conflict("DOC_NUMBER_CLASH", `เลขถัดไป ${next} มีอยู่แล้วในระบบ กรุณาใช้รูปแบบอื่น`);
+    // Employee codes skip taken numbers anyway; for documents a clash would block every new document.
+    if (t !== "EMP" && (await numberExists(tx, t, next))) throw conflict("DOC_NUMBER_CLASH", `เลขถัดไป ${next} มีอยู่แล้วในระบบ กรุณาใช้รูปแบบอื่น`);
     const row = await tx.documentSequence.upsert({
       where: { docType_year: { docType: t, year } },
       update: { prefix: data.prefix, pattern: data.pattern },

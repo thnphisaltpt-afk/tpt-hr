@@ -42,7 +42,9 @@ async function main() {
  * "post-bootstrap initialization" fail on some Windows machines. Run initdb with the full env.
  */
 async function initdbWindows(fs: typeof import("node:fs")) {
-  const { initdb } = await import("@embedded-postgres/windows-x64");
+  // Windows-only optional package: imported by name so builds on other systems do not need it installed.
+  const winPkg = "@embedded-postgres/windows-x64";
+  const { initdb } = (await import(winPkg)) as { initdb: string };
   const { spawnSync } = await import("node:child_process");
   const pwfile = path.resolve(".pgdata-pw");
   fs.writeFileSync(pwfile, "postgres\n");

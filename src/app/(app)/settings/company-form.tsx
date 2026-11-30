@@ -25,8 +25,7 @@ type Values = Record<
   | "reportFooter"
   | "logoId"
   | "siteName"
-  | "siteLogoId"
-  | "loanDueSoonDays",
+  | "siteLogoId",
   string
 >;
 
@@ -152,7 +151,7 @@ export function CompanyForm({
         <FormField
           label="ชื่อเว็บไซต์"
           htmlFor="siteName"
-          hint="แสดงที่แถบเมนู หน้าเข้าสู่ระบบ และชื่อแท็บของเบราว์เซอร์ (เว้นว่าง = EquipManage)"
+          hint="แสดงที่แถบเมนู หน้าเข้าสู่ระบบ และชื่อแท็บของเบราว์เซอร์ (เว้นว่าง = ระบบ HR TPT)"
         >
           <input
             id="siteName"
@@ -301,11 +300,6 @@ export function CompanyForm({
             )}
           </div>
         </div>
-        {field("loanDueSoonDays", "แจ้งเตือนก่อนถึงกำหนดคืนอุปกรณ์ (วัน)", {
-          type: "number",
-          min: 0,
-          max: 30,
-        })}
         <FormField
           label="ข้อความท้ายรายงาน"
           htmlFor="reportFooter"

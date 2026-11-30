@@ -1,4 +1,4 @@
-/** The website logo from Settings, or the "EM" mark when none is set. */
+/** The website logo from Settings, or the "HR" mark when none is set. */
 export function Logo({
   size = 40,
   src,
@@ -26,7 +26,7 @@ export function Logo({
     >
       {/* A machined bevel: light top edge, darker lower corner. */}
       <span className="absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/20 to-transparent" />
-      <span className="relative">EM</span>
+      <span className="relative">HR</span>
     </span>
   );
 }

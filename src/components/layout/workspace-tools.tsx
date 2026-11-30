@@ -194,7 +194,7 @@ export function WorkspaceTools({ nav }: { nav: NavItem[] }) {
         </form>
         <div className="command-footer">
           <span>↑ ↓ เลือกเมนู · Enter เปิด</span>
-          <span>EquipManage Workspace</span>
+          <span>HR TPT Workspace</span>
         </div>
       </dialog>
     </>

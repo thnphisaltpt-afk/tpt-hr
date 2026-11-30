@@ -35,7 +35,7 @@ import { PERMISSIONS } from "@/lib/permissions";
  * Not in a backup: sessions, idempotency keys and the backup history itself (backup_jobs survives restores).
  */
 
-export const BACKUP_FORMAT = "equipmanage-backup";
+export const BACKUP_FORMAT = "tpt-hr-backup";
 export const BACKUP_FORMAT_VERSION = 1;
 const EXCLUDED = new Set([
   "sessions",
@@ -129,40 +129,19 @@ async function dbForeignKeys(
 const USER_COLUMNS = [
   "created_by_id",
   "updated_by_id",
+  "edited_by_id",
   "actor_id",
-  "approver_id",
-  "approved_by_id",
-  "borrower_id",
-  "issuer_id",
-  "receiver_id",
-  "reporter_id",
-  "technician_id",
-  "requester_id",
-  "returner_id",
-  "inspector_id",
-  "counter_id",
-  "reviewer_id",
-  "custodian_id",
+  "requested_by_id",
+  "decided_by_id",
   "recipient_id",
-  "last_issuer_id",
-  "prepared_by_id",
-  "performed_by_id",
+  "user_id",
 ];
 const LOGICAL_REFS: Record<string, string> = {
   ...Object.fromEntries(USER_COLUMNS.map((c) => [c, "users"])),
   department_id: "departments",
-  location_id: "locations",
-  supplier_id: "suppliers",
-  main_supplier_id: "suppliers",
   logo_id: "attachments",
-  image_id: "attachments",
-  attachment_id: "attachments",
-  return_attachment_id: "attachments",
-  stock_tx_id: "stock_transactions",
-  adjustment_tx_id: "stock_transactions",
-  source_loan_item_id: "loan_items",
-  purchase_order_item_id: "purchase_order_items",
-  requisition_item_id: "requisition_items",
+  site_logo_id: "attachments",
+  photo_id: "attachments",
 };
 /** Columns whose ids may point at a row that was legitimately never kept (audit trail of deleted users etc.). */
 const SOFT_REFS = new Set(["audit_logs.actor_id"]);
@@ -478,7 +457,6 @@ export interface ValidationReport {
   warnings: string[];
 }
 
-const D = (v: unknown) => new Prisma.Decimal(String(v ?? 0));
 const MAX_LISTED = 5;
 
 function parseBackup(bytes: Buffer): { data?: BackupFile; error?: string } {
@@ -491,7 +469,7 @@ function parseBackup(bytes: Buffer): { data?: BackupFile; error?: string } {
   try {
     const data = JSON.parse(text) as BackupFile;
     if (data?.format !== BACKUP_FORMAT)
-      return { error: "ไม่ใช่ไฟล์สำรองของ EquipManage" };
+      return { error: "ไม่ใช่ไฟล์สำรองของระบบ HR" };
     if (data.formatVersion !== BACKUP_FORMAT_VERSION)
       return {
         error: `รูปแบบไฟล์รุ่น ${data.formatVersion} ไม่รองรับ (รองรับรุ่น ${BACKUP_FORMAT_VERSION})`,
@@ -513,290 +491,9 @@ function parseBackup(bytes: Buffer): { data?: BackupFile; error?: string } {
  * Each step mirrors a migration in prisma/migrations and only runs when the old shape is present.
  */
 export function upgradeBackup(data: BackupFile) {
-  // 0003_receipt_invoice_list: goods_receipts.supplier_invoice_no → invoice_nos[]
-  const gr = data.tables.goods_receipts;
-  if (
-    gr &&
-    gr.columns.some((c) => c.name === "supplier_invoice_no") &&
-    !gr.columns.some((c) => c.name === "invoice_nos")
-  ) {
-    gr.columns = [
-      ...gr.columns.filter((c) => c.name !== "supplier_invoice_no"),
-      { name: "invoice_nos", type: "ARRAY" },
-    ];
-    gr.rows = gr.rows.map(({ supplier_invoice_no, ...r }) => ({
-      ...r,
-      invoice_nos: supplier_invoice_no ? [supplier_invoice_no] : [],
-    }));
-  }
-  const cs = data.tables.company_settings;
-  // 0006_site_branding: website name and logo.
-  if (cs && !cs.columns.some((c) => c.name === "site_name")) {
-    cs.columns = [
-      ...cs.columns,
-      { name: "site_name", type: "text" },
-      { name: "site_logo_id", type: "text" },
-    ];
-    cs.rows = cs.rows.map((r) => ({
-      ...r,
-      site_name: null,
-      site_logo_id: null,
-    }));
-  }
-  // 0005_company_address: separate address fields (the old one-line address stays in "address").
-  if (cs && !cs.columns.some((c) => c.name === "address_no")) {
-    const added = [
-      "address_no",
-      "moo",
-      "road",
-      "subdistrict",
-      "district",
-      "province",
-      "postal_code",
-      "contact_name",
-      "contact_position",
-    ];
-    cs.columns = [
-      ...cs.columns,
-      ...added.map((name) => ({ name, type: "text" })),
-    ];
-    cs.rows = cs.rows.map((r) => ({
-      ...r,
-      ...Object.fromEntries(added.map((c) => [c, null])),
-    }));
-  }
-  // 0007_unified_requisition: requisitions.loan_id, an empty bills table, and every loan wrapped in a requisition
-  // with the loan's document number — exactly what the migration does to a live database.
-  const rq = data.tables.requisitions;
-  if (rq && !rq.columns.some((c) => c.name === "loan_id")) {
-    rq.columns = [...rq.columns, { name: "loan_id", type: "text" }];
-    rq.rows = rq.rows.map((r) => ({ ...r, loan_id: null }));
-    const docNos = new Set(rq.rows.map((r) => String(r.doc_no)));
-    const status = (s: unknown) =>
-      ["DRAFT", "PENDING_APPROVAL", "APPROVED", "CANCELLED"].includes(String(s))
-        ? String(s)
-        : "ISSUED";
-    for (const l of data.tables.loans?.rows ?? []) {
-      if (docNos.has(String(l.doc_no))) continue;
-      rq.rows.push({
-        id: `rq_${l.id}`,
-        doc_no: l.doc_no,
-        requested_at: l.created_at,
-        requester_id: l.borrower_id,
-        department_id: l.department_id,
-        purpose: l.purpose,
-        approver_id: l.approver_id,
-        approved_at: l.approved_at,
-        status: status(l.status),
-        note: l.note,
-        created_at: l.created_at,
-        created_by_id: l.created_by_id,
-        updated_at: l.updated_at,
-        updated_by_id: l.updated_by_id,
-        loan_id: l.id,
-      });
-    }
-  }
-  if (rq && !data.tables.requisition_expenses) {
-    const cols = [
-      "id",
-      "requisition_id",
-      "kind",
-      "paid_at",
-      "bill_no",
-      "vendor",
-      "description",
-      "amount",
-      "note",
-      "created_at",
-      "created_by_id",
-      "updated_at",
-      "updated_by_id",
-    ];
-    data.tables.requisition_expenses = {
-      columns: cols.map((c) => ({ name: c, type: "text" })),
-      rows: [],
-    };
-  }
-  // 0008_jobs: an empty job list, and requisitions not yet filed under any job.
-  if (data.tables.requisitions && !data.tables.jobs) {
-    const cols = [
-      "id",
-      "doc_no",
-      "name",
-      "location",
-      "customer",
-      "description",
-      "start_date",
-      "end_date",
-      "status",
-      "closed_at",
-      "closed_by_id",
-      "created_at",
-      "created_by_id",
-      "updated_at",
-      "updated_by_id",
-    ];
-    data.tables.jobs = {
-      columns: cols.map((c) => ({ name: c, type: "text" })),
-      rows: [],
-    };
-    if (!data.tables.requisitions.columns.some((c) => c.name === "job_id"))
-      data.tables.requisitions.columns.push({ name: "job_id", type: "text" });
-  }
-  // 0004_vehicles: new empty tables, and the vehicle permissions granted the way the migration grants them.
-  const VEHICLE_TABLES: Record<string, string[]> = {
-    vehicles: [
-      "id",
-      "plate_no",
-      "province",
-      "brand",
-      "model",
-      "color",
-      "vehicle_type",
-      "fuel_type",
-      "year",
-      "department_id",
-      "note",
-      "is_active",
-      "created_at",
-      "updated_at",
-      "created_by_id",
-      "updated_by_id",
-    ],
-    vehicle_trips: [
-      "id",
-      "doc_no",
-      "vehicle_id",
-      "requester_id",
-      "driver_name",
-      "purpose",
-      "destination",
-      "depart_at",
-      "expected_return_at",
-      "returned_at",
-      "start_mileage",
-      "end_mileage",
-      "advance_amount",
-      "advance_used",
-      "status",
-      "note",
-      "cancel_reason",
-      "created_at",
-      "updated_at",
-    ],
-    fuel_records: [
-      "id",
-      "vehicle_id",
-      "trip_id",
-      "filled_at",
-      "bill_no",
-      "liters",
-      "amount",
-      "station",
-      "mileage",
-      "note",
-      "created_by_id",
-      "created_at",
-      "updated_at",
-    ],
-  };
-  if (data.tables.goods_receipts && !data.tables.vehicles) {
-    for (const [name, cols] of Object.entries(VEHICLE_TABLES))
-      data.tables[name] = {
-        columns: cols.map((c) => ({ name: c, type: "text" })),
-        rows: [],
-      };
-    const perms = data.tables.permissions;
-    const roles = data.tables.role_permissions;
-    if (
-      perms &&
-      roles &&
-      !perms.rows.some((p) => String(p.code).startsWith("vehicle:"))
-    ) {
-      const grants: Record<string, string[]> = {
-        "vehicle:read": [
-          "ADMIN",
-          "MANAGER",
-          "ASSET_OFFICER",
-          "WAREHOUSE",
-          "PURCHASING",
-          "TECHNICIAN",
-          "EMPLOYEE",
-          "AUDITOR",
-        ],
-        "vehicle:use": [
-          "ADMIN",
-          "MANAGER",
-          "ASSET_OFFICER",
-          "WAREHOUSE",
-          "PURCHASING",
-          "TECHNICIAN",
-          "EMPLOYEE",
-        ],
-        "vehicle:manage": ["ADMIN", "MANAGER", "ASSET_OFFICER"],
-      };
-      const roleId = new Map(
-        (data.tables.roles?.rows ?? []).map((r) => [
-          String(r.code),
-          String(r.id),
-        ]),
-      );
-      for (const [code, roleCodes] of Object.entries(grants)) {
-        const id = `perm_${code.replace(":", "_")}`;
-        perms.rows.push({
-          id,
-          code,
-          module: "vehicle",
-          description: PERMISSIONS[code as keyof typeof PERMISSIONS],
-        });
-        for (const rc of roleCodes)
-          if (roleId.has(rc))
-            roles.rows.push({ role_id: roleId.get(rc), permission_id: id });
-      }
-    }
-  }
-  // 0009_job_vehicle_trips: trips not yet filed under any job (after 0004 so the vehicle tables exist).
-  const trips = data.tables.vehicle_trips;
-  if (trips && !trips.columns.some((c) => c.name === "job_id"))
-    trips.columns.push({ name: "job_id", type: "text" });
-  // 0012_vehicle_depreciation: cars from older backups simply have no depreciation data yet.
-  const cars = data.tables.vehicles;
-  if (cars) {
-    const add: [string, string][] = [
-      ["purchase_price", "numeric"],
-      ["in_service_at", "date"],
-      ["useful_life_years", "integer"],
-      ["salvage_value", "numeric"],
-      ["disposed_at", "date"],
-    ];
-    for (const [name, type] of add)
-      if (!cars.columns.some((c) => c.name === name))
-        cars.columns.push({ name, type });
-  }
-  // 0024_pack_units: older orders used the material's base unit and had no pack definitions.
-  // Both schema additions must be absent. A backup missing just one still needs validation to fail.
-  const poItems = data.tables.purchase_order_items;
-  if (
-    Array.isArray(poItems?.columns) &&
-    Array.isArray(poItems.rows) &&
-    !data.tables.material_pack_units &&
-    data.counts?.material_pack_units === undefined &&
-    !poItems.columns.some((c) => c.name === "unit_factor")
-  ) {
-    data.tables.material_pack_units = {
-      columns: [
-        { name: "id", type: "text" },
-        { name: "material_id", type: "text" },
-        { name: "name", type: "text" },
-        { name: "factor", type: "numeric" },
-        { name: "created_at", type: "timestamp with time zone" },
-      ],
-      rows: [],
-    };
-    poItems.columns.push({ name: "unit_factor", type: "numeric" });
-    poItems.rows = poItems.rows.map((row) => ({ ...row, unit_factor: 1 }));
-  }
+  // First release of the HR schema: no older backup layout to bring forward yet. Later schema changes add their
+  // conversions here, so a backup taken before an update can still be restored after it.
+  void data;
 }
 
 /** Every check runs and every problem is reported, so the admin sees the whole picture before deciding. */
@@ -842,8 +539,7 @@ export async function validateBackupData(
     }
     const inFile = new Set(t.columns.map((c) => c.name));
     for (const c of cols) {
-      const isPackFactor = name === "purchase_order_items" && c.name === "unit_factor";
-      if (!inFile.has(c.name) && (isPackFactor || (!c.nullable && !c.hasDefault)))
+      if (!inFile.has(c.name) && !c.nullable && !c.hasDefault)
         errors.push(`ตาราง ${name}: ไม่มีคอลัมน์ที่จำเป็น ${c.name}`);
       else if (!inFile.has(c.name))
         warnings.push(`ตาราง ${name}: ไม่มีคอลัมน์ ${c.name} (จะใช้ค่าว่าง/ค่าเริ่มต้น)`);
@@ -902,32 +598,7 @@ export async function validateBackupData(
     }
   }
 
-  // 5. Stock ledger arithmetic and balances (the ledger is the source of truth for quantity on hand).
-  const sums = new Map<string, Prisma.Decimal>();
-  let badRows = 0;
-  for (const tx of data.tables.stock_transactions?.rows ?? []) {
-    if (!D(tx.qty_before).plus(D(tx.qty_change)).equals(D(tx.qty_after)))
-      badRows++;
-    const m = String(tx.material_id);
-    sums.set(m, (sums.get(m) ?? new Prisma.Decimal(0)).plus(D(tx.qty_change)));
-  }
-  if (badRows)
-    errors.push(
-      `ประวัติสต็อก ${badRows} รายการคำนวณไม่ถูกต้อง (ยอดก่อน + เปลี่ยนแปลง ≠ ยอดหลัง)`,
-    );
-  const mismatched = (data.tables.materials?.rows ?? []).filter(
-    (m) => !D(m.quantity_on_hand).equals(sums.get(String(m.id)) ?? 0),
-  );
-  if (mismatched.length) {
-    errors.push(
-      `ยอดคงเหลือวัสดุ ${mismatched.length} รายการไม่ตรงกับผลรวมประวัติการเคลื่อนไหว (เช่น ${mismatched
-        .slice(0, MAX_LISTED)
-        .map((m) => m.code)
-        .join(", ")})`,
-    );
-  }
-
-  // 6. Files: present and unchanged.
+  // 5. Files: present and unchanged.
   let missing = 0;
   let corrupt = 0;
   for (const a of data.tables.attachments?.rows ?? []) {
@@ -1073,7 +744,7 @@ export async function restoreBackup(
   try {
     await prisma.$transaction(
       async (tx) => {
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('equipmanage-restore'))`;
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('tpthr-restore'))`;
         const current = await currentTables(tx);
         const names = [...current.keys()];
         // TRUNCATE skips the row-level append-only triggers by design; sessions/idempotency keys reference users.
@@ -1174,14 +845,14 @@ const settingsCopyDir = async () =>
 /** Throws a Thai message unless `dir` is an absolute folder this server can write to (a test file is written and removed). */
 export async function checkCopyDir(dir: string) {
   if (!path.isAbsolute(dir))
-    throw invalid("กรุณาระบุตำแหน่งโฟลเดอร์เต็ม เช่น D:\\EquipManage-Backup");
+    throw invalid("กรุณาระบุตำแหน่งโฟลเดอร์เต็ม เช่น D:\\HR-Backup");
   const full = path.resolve(dir);
   const rel = path.relative(backupDir(), full);
   if (rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel)))
     throw invalid("โฟลเดอร์สำเนาต้องอยู่นอกโฟลเดอร์ backups ของระบบ");
   try {
     await mkdir(full, { recursive: true });
-    const probe = path.join(full, `.equipmanage-write-test-${Date.now()}`);
+    const probe = path.join(full, `.tpthr-write-test-${Date.now()}`);
     await writeFile(probe, "ok");
     await unlink(probe);
   } catch (e) {
