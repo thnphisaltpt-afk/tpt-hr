@@ -14,11 +14,11 @@ export function otHours(start: string, end: string) {
  * Company OT table (notice of 6 Nov 2569), OT paid in แรง (day-wage units); short of the next step rounds down.
  *  Work day: from 17:00 to 20:00 = 0.5 · 22:00 = 1 · 24:00 = 1.5 · 02:00 = 2 · 04:00 = 2.5 · 08:00 = 3;
  *            a night shift 24:00–08:00 = 1.5.
- *  Day off (Sunday / public holiday): to 20:00 = 1 · 24:00 = 2 · after 24:00 hourly (wage/8) × 1.5,
+ *  Day off (Sunday / public holiday): to 20:00 = 1 · 22:00 = 2 · 24:00 = 2 · after 24:00 hourly (wage/8) × 1.5,
  *            × 2 when the next day is a public holiday.
  */
 const OT_WORKDAY: [number, number][] = [[3, 0.5], [5, 1], [7, 1.5], [9, 2], [11, 2.5], [15, 3]];
-const OT_DAYOFF: [number, number][] = [[3, 1], [7, 2]];
+const OT_DAYOFF: [number, number][] = [[3, 1], [5, 2]];
 const step = (table: [number, number][], h: number) => table.reduce((a, [x, v]) => (h >= x - 1e-9 ? v : a), 0);
 
 export function otUnits(o: { start: string; end: string; isWorkday: boolean; nextIsPublicHoliday?: boolean; payDayEnd?: string }) {

@@ -16,6 +16,8 @@ describe("OT and leave rules (same as the old HR app)", () => {
     expect(otUnits({ start: "00:00", end: "08:00", isWorkday: true })).toBe(1.5);
     expect(otUnits({ start: "17:00", end: "20:00", isWorkday: false })).toBe(1);
     expect(otUnits({ start: "17:00", end: "00:00", isWorkday: false })).toBe(2);
+    expect(otUnits({ start: "17:00", end: "22:00", isWorkday: false })).toBe(2); // notice: 17:00–22:00 = 2 แรง
+    expect(otUnits({ start: "17:00", end: "21:00", isWorkday: false })).toBe(1);
     expect(otUnits({ start: "17:00", end: "02:00", isWorkday: false })).toBe(2 + (2 / 8) * 1.5);
     expect(otUnits({ start: "17:00", end: "02:00", isWorkday: false, nextIsPublicHoliday: true })).toBe(2.5);
   });
