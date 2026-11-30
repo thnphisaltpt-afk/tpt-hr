@@ -476,6 +476,8 @@ model JobWageSheet {
 enum WarningStatus {
   ISSUED
   ACKNOWLEDGED
+  /// The employee would not sign; a witness's name is recorded.
+  REFUSED
   CANCELLED
 }
 
@@ -493,6 +495,13 @@ model WarningLetter {
   details      String
   status       WarningStatus @default(ISSUED)
   acknowledgedAt DateTime?   @map("acknowledged_at") @db.Date
+  witness      String?
+  /// The suggestion this letter answered (e.g. "<employee>|LATE|2026-11"), so it is not suggested again.
+  alertKey     String?       @map("alert_key")
+  /// Level 3: suspension days and dates.
+  suspendDays  Int?          @map("suspend_days")
+  suspendFrom  DateTime?     @map("suspend_from") @db.Date
+  suspendTo    DateTime?     @map("suspend_to") @db.Date
   createdById  String?       @map("created_by_id")
   createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz
   employee     Employee      @relation(fields: [employeeId], references: [id], onDelete: Restrict)
@@ -572,6 +581,7 @@ enum NotificationType {
   TRAINING_EXPIRED
   DOCUMENT_MISSING
   WARNING_SUGGESTED
+  WARNING_UNSIGNED
   DEVICE_CLOCK_SKEW
   BACKUP_OVERDUE
 }

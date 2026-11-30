@@ -34,8 +34,9 @@ export const AUDIT_MODULE_LABEL: Record<string, string> = {
   holiday: "วันหยุด",
   payroll: "เงินเดือน",
   advance: "เงินเบิก",
-  job_wage: "ค่าแรงงานซ่อม",
   warning: "หนังสือตักเตือน",
+  job_wage: "ค่าแรงงานซ่อม",
+
   hr_document: "แบบฟอร์ม HR",
   training: "อบรม & ใบเซอร์",
   org: "ผังองค์กร",

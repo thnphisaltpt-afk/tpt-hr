@@ -290,8 +290,13 @@ export async function importLegacy(file: string, opts: { dryRun?: boolean; repor
               levelText: text(w.lv) ?? "",
               incidentDate: optDay(w.inc),
               details: String(w.det ?? ""),
-              status: w.st === "ACK" ? "ACKNOWLEDGED" : w.st === "CANCEL" ? "CANCELLED" : "ISSUED",
+              status: w.st === "ACK" ? "ACKNOWLEDGED" : w.st === "REFUSED" ? "REFUSED" : w.st === "CANCEL" ? "CANCELLED" : "ISSUED",
               acknowledgedAt: optDay(w.ack),
+              witness: text(w.wit),
+              alertKey: text(w.key),
+              suspendDays: w.sd ? Math.round(num(w.sd)) : null,
+              suspendFrom: optDay(w.ss),
+              suspendTo: optDay(w.se),
             },
           });
 

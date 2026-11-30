@@ -7,6 +7,7 @@ import { fmtDay } from "@/lib/format";
 import { addDays, todayDate } from "@/lib/workday";
 import { backupHealth, OVERDUE_HOURS } from "./backup";
 import { CLOCK_SKEW_LIMIT_S, TRAINING_SOON_DAYS } from "./today";
+import { computeSuggestions } from "./warning";
 
 /**
  * Notifications are derived from live data. `syncNotifications` recomputes every condition and reconciles the table:
@@ -24,6 +25,7 @@ export const NOTIFICATION_LABEL: Record<NotificationType, string> = {
   TRAINING_EXPIRED: "ใบเซอร์หมดอายุ",
   DOCUMENT_MISSING: "เอกสารประจำตัวไม่ครบ",
   WARNING_SUGGESTED: "ควรออกหนังสือตักเตือน",
+  WARNING_UNSIGNED: "หนังสือตักเตือนรอรับทราบ",
   DEVICE_CLOCK_SKEW: "นาฬิกาเครื่องสแกนไม่ตรง",
   BACKUP_OVERDUE: "สำรองข้อมูล",
 };
@@ -55,7 +57,37 @@ async function currentConditions(now = new Date()): Promise<Condition[]> {
     prisma.scanDevice.findMany({ where: { isActive: true, OR: [{ clockSkewS: { gt: CLOCK_SKEW_LIMIT_S } }, { clockSkewS: { lt: -CLOCK_SKEW_LIMIT_S } }] } }),
     backupHealth(now),
   ]);
+  const [unsigned, suggestions] = await Promise.all([
+    prisma.warningLetter.findMany({ where: { status: "ISSUED", employee: { userId: { not: null } } }, include: { employee: { select: { userId: true } } } }),
+    computeSuggestions(now),
+  ]);
   const out: Condition[] = [];
+
+  for (const w of unsigned)
+    out.push({
+      type: "WARNING_UNSIGNED",
+      key: `WARNING_UNSIGNED:${w.id}`,
+      title: `หนังสือตักเตือน ${w.docNo} รอลงชื่อรับทราบ`,
+      body: `${w.levelText} กรณี${w.type}`,
+      refModule: "warning",
+      refId: w.id,
+      link: `/warnings/${w.id}`,
+      occurredAt: w.createdAt,
+      to: [],
+      users: [w.employee.userId!],
+    });
+  for (const g of suggestions)
+    out.push({
+      type: "WARNING_SUGGESTED",
+      key: `WARNING_SUGGESTED:${g.key}`,
+      title: `ควรออกหนังสือตักเตือน · ${g.employeeName}`,
+      body: g.reason,
+      refModule: "warning",
+      refId: g.employeeId,
+      link: "/warnings",
+      occurredAt: now,
+      to: ["warning:write"],
+    });
 
   for (const o of ots)
     out.push({
