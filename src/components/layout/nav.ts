@@ -81,7 +81,7 @@ export const NAV: NavItem[] = [
   { href: "/job-wages", label: "ค่าแรงงานซ่อม", description: "ตารางค่าแรงตามงานซ่อม พร้อมค่าใช้จ่ายของงาน", icon: "job", group: "pay", permission: "payroll:read" },
 
   { href: "/warnings", label: "หนังสือตักเตือน", description: "ออกใบเตือน ติดตามการรับทราบ และสถานะเอกสารประจำตัว", icon: "warning", group: "doc", permission: "warning:read" },
-  { href: "/hr-forms", label: "แบบฟอร์ม HR", description: "ใบสมัครงาน หนังสือรับรอง และแบบฟอร์มอื่น ๆ", icon: "file", group: "doc", permission: "document:write", plannedIn: "P7" },
+  { href: "/hr-forms", label: "แบบฟอร์ม HR", description: "ใบสมัครงาน หนังสือรับรอง และแบบฟอร์มอื่น ๆ", icon: "file", group: "doc", permission: "document:write" },
 
   { href: "/reports", label: "รายงาน", description: "รายงานเวลา การลา OT เงินเดือน และวันหมดอายุเอกสาร", icon: "report", group: "report", permission: "report:read", plannedIn: "P8" },
 

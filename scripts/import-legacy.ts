@@ -68,6 +68,17 @@ export interface ImportReport {
   notes: string[];
 }
 
+/** Visible text of an HTML fragment, one paragraph per line (for hand-edited old documents). */
+export function htmlToText(html: string) {
+  return html
+    .replace(/<(script|style)[\s\S]*?<\/\1>/gi, "")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(p|div|h[1-6]|tr|li|table)>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&")
+    .split("\n").map((l) => l.replace(/[ \t]+/g, " ").trim()).filter(Boolean).join("\n");
+}
+
 /** Import one hr-data.json (see the header). Returns the report; throws (with nothing saved) on any problem. */
 export async function importLegacy(file: string, opts: { dryRun?: boolean; reportFile?: boolean } = {}): Promise<ImportReport> {
   const dryRun = !!opts.dryRun;
@@ -316,7 +327,8 @@ export async function importLegacy(file: string, opts: { dryRun?: boolean; repor
               employeeId: d.eid ? E(d.eid) : null,
               personName: text(d.name),
               date: date ?? day(new Date(Number(d.id)).toISOString().slice(0, 10)),
-              snapshot: (d.snap ?? {}) as Prisma.InputJsonValue,
+              // A document edited by hand in the old app keeps its edited wording (as plain text, never as HTML).
+              snapshot: { ...((d.snap ?? {}) as Record<string, unknown>), ...(typeof d.html === "string" && d.html ? { _editedText: htmlToText(d.html) } : {}) } as Prisma.InputJsonValue,
             };
           }),
         });
