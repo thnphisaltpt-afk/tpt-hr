@@ -32,6 +32,7 @@
     "**/*.ts",
     "**/*.tsx",
     ".next-atelier/types/**/*.ts",
+    ".next-hr/types/**/*.ts",
     ".next-debug/types/**/*.ts",
     ".next-demo/types/**/*.ts",
     ".next-e2e/types/**/*.ts",

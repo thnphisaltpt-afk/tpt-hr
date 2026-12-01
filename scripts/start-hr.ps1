@@ -152,6 +152,15 @@ try {
         & cmd.exe /c "`"$startBat`" /auto /dbonly"
         if ($LASTEXITCODE -ne 0) { throw "ฐานข้อมูลไม่เริ่มทำงาน`n$(Get-Tail (Join-Path $runtime 'autostart.log'))" }
     }
+    # The database client is generated from prisma\schema.prisma; packages are reinstalled only when the lock file
+    # changes, so an update that changes only the schema must regenerate it here (else the build fails on new fields).
+    $schemaStamp = Join-Path $runtime 'prisma-schema.sha256'
+    $schemaHash = (Get-FileHash -LiteralPath 'prisma\schema.prisma').Hash
+    if (!(Test-Path $schemaStamp) -or ((Get-Content $schemaStamp -Raw).Trim() -ne $schemaHash)) {
+        Say '      กำลังเตรียมตัวเชื่อมฐานข้อมูล (prisma generate)' 'Cyan'
+        Invoke-Required $node @('node_modules/prisma/build/index.js', 'generate')
+        Set-Content -LiteralPath $schemaStamp -Value $schemaHash -Encoding Ascii
+    }
     Invoke-Required $npm @('run', 'db:deploy')
 
     # 3. First run: bring the old system's data over, and make sure someone can sign in.

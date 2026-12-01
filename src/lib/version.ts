@@ -14,6 +14,12 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: "80.15",
+    date: "2026-12-01",
+    title: "แก้ติดตั้งไม่ผ่านหลังอัปเดต",
+    items: ["ตัวติดตั้งสร้างตัวเชื่อมฐานข้อมูลใหม่เมื่อโครงสร้างฐานข้อมูลเปลี่ยน (เดิม build ไม่ผ่าน: legacyId does not exist)"],
+  },
+  {
     version: "80.14",
     date: "2026-12-01",
     title: "เปิด/ปิดระบบด้วยไอคอนแบบใหม่ เปิดกลับเองเมื่อดับ",
