@@ -26,7 +26,11 @@ set "URL=http://localhost:%HR_WEB_PORT%"
 
 if "%KEEP%"=="1" (
   if exist "%FLAG%" exit /b 0
-  call :isup %HR_DB_PORT% && call :isup %HR_WEB_PORT% && exit /b 0
+  if exist "%HR_RUNTIME%\https.pfx" (
+    call :isup %HR_DB_PORT% && call :isup %HR_WEB_PORT% && call :isup %HR_HTTPS_PORT% && exit /b 0
+  ) else (
+    call :isup %HR_DB_PORT% && call :isup %HR_WEB_PORT% && exit /b 0
+  )
   call :log "keepalive: ระบบดับ กำลังเปิดใหม่"
 ) else (
   rem /dbonly is an install/update step: the flag stays so keep-alive leaves the half-updated system alone.
@@ -100,6 +104,15 @@ if errorlevel 1 (
   )
   call :log "เว็บเปิดแล้ว %URL%"
 )
+rem ---- https for phones on the LAN (only after เปิดใช้ https ในวงแลน has made the certificate) ----
+if exist "%HR_RUNTIME%\https.pfx" (
+  call :isup %HR_HTTPS_PORT%
+  if errorlevel 1 (
+    start "ระบบ HR TPT - https (ห้ามปิด)" /min cmd /k "set TPTHR=https& node scripts\https-proxy.cjs"
+    call :waitport %HR_HTTPS_PORT% 30
+    if errorlevel 1 (call :log "https ไม่เริ่มทำงาน — ใช้ http ได้ตามปกติ") else (call :log "https เปิดแล้ว พอร์ต %HR_HTTPS_PORT%")
+  )
+)
 call :log "พร้อมใช้งาน %URL%"
 goto :end_ok
 
@@ -116,6 +129,7 @@ if "%AUTO%"=="1" exit /b 0
 echo.
 echo   ระบบ HR TPT พร้อมใช้งาน: %URL%
 echo   เครื่องอื่นในวง Wi-Fi: http://^<IP เครื่องนี้^>:%HR_WEB_PORT%
+if exist "%HR_RUNTIME%\https.pfx" echo   มือถือ ^(กล้อง/GPS^):   https://^<IP เครื่องนี้^>:%HR_HTTPS_PORT%
 start "" "%URL%"
 timeout /t 3 >nul
 exit /b 0
@@ -132,6 +146,10 @@ rem ======================= subroutines =======================
 :isup
 rem errorlevel 0 = something listens on port %1
 powershell -NoProfile -Command "if (Get-NetTCPConnection -State Listen -LocalPort %~1 -ErrorAction SilentlyContinue) { exit 0 } else { exit 1 }"
+exit /b %errorlevel%
+
+:waitport
+powershell -NoProfile -Command "$d=(Get-Date).AddSeconds(%~2); while((Get-Date) -lt $d){ if(Get-NetTCPConnection -State Listen -LocalPort %~1 -ErrorAction SilentlyContinue){ exit 0 }; Start-Sleep 1 }; exit 1"
 exit /b %errorlevel%
 
 :waitdb

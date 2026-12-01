@@ -246,6 +246,8 @@ try {
         Write-Host '  ระบบ HR TPT เปิดแล้ว' -ForegroundColor Green
         Write-Host "  เครื่องนี้:            $url"
         foreach ($ip in (Get-LanIps)) { Write-Host "  เครื่องอื่น/มือถือ:   http://${ip}:$webPort" -ForegroundColor Green }
+        if (Test-Path (Join-Path $runtime 'https.pfx')) { foreach ($ip in (Get-LanIps)) { Write-Host "  มือถือ (กล้อง/GPS):   https://${ip}:3443" -ForegroundColor Green } }
+        else { Write-Host '  ให้มือถือใช้กล้องสแกน QR/GPS ได้: ดับเบิลคลิก "เปิดใช้ https ในวงแลน (ทำครั้งเดียว).bat"' }
         Write-Host '  ปิดหน้าต่างนี้ได้ ระบบยังทำงานต่อ (ปิดระบบด้วยไอคอน "ปิดระบบ HR TPT")'
         Write-Host '=============================================' -ForegroundColor Green
         if (!(Test-Path (Join-Path $runtime 'autostart-asked'))) {

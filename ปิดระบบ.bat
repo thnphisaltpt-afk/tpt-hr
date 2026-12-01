@@ -13,8 +13,8 @@ set "QUIET=0"
 if /I "%~1"=="/quiet" set "QUIET=1"
 echo กำลังปิดระบบ HR TPT...
 
-rem 1) web: whatever listens on the web port, with its child processes
-powershell -NoProfile -Command "Get-NetTCPConnection -State Listen -LocalPort %HR_WEB_PORT% -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique | Where-Object { $_ -gt 4 } | ForEach-Object { taskkill /PID $_ /T /F | Out-Null }"
+rem 1) web and https: whatever listens on those ports, with its child processes
+powershell -NoProfile -Command "Get-NetTCPConnection -State Listen -LocalPort %HR_WEB_PORT%,%HR_HTTPS_PORT% -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique | Where-Object { $_ -gt 4 } | ForEach-Object { taskkill /PID $_ /T /F | Out-Null }"
 
 rem 2) database: a clean shutdown, so nothing is lost
 if exist "%HR_PGCTL%" if exist "%HR_PGDATA%\postmaster.pid" (
@@ -23,10 +23,10 @@ if exist "%HR_PGCTL%" if exist "%HR_PGDATA%\postmaster.pid" (
 if exist "%HR_DB_READY_FILE%" del /q "%HR_DB_READY_FILE%"
 
 rem 3) the two cmd windows (found by the marker in their command line; npm renames the window title)
-powershell -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'cmd.exe' -and $_.CommandLine -match 'TPTHR=(web|db)' } | ForEach-Object { taskkill /PID $_.ProcessId /T /F | Out-Null }"
+powershell -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'cmd.exe' -and $_.CommandLine -match 'TPTHR=(web|db|https)' } | ForEach-Object { taskkill /PID $_.ProcessId /T /F | Out-Null }"
 
 rem 4) both ports really free (up to 60 s)
-powershell -NoProfile -Command "$d=(Get-Date).AddSeconds(60); while((Get-Date) -lt $d){ if(-not (Get-NetTCPConnection -State Listen -LocalPort %HR_WEB_PORT%,%HR_DB_PORT% -ErrorAction SilentlyContinue)){ exit 0 }; Start-Sleep 1 }; exit 1"
+powershell -NoProfile -Command "$d=(Get-Date).AddSeconds(60); while((Get-Date) -lt $d){ if(-not (Get-NetTCPConnection -State Listen -LocalPort %HR_WEB_PORT%,%HR_DB_PORT%,%HR_HTTPS_PORT% -ErrorAction SilentlyContinue)){ exit 0 }; Start-Sleep 1 }; exit 1"
 if errorlevel 1 (
   echo.
   echo   ปิดไม่หมด: ยังมีโปรแกรมใช้พอร์ต %HR_WEB_PORT% หรือ %HR_DB_PORT% อยู่ — ลองกดปิดอีกครั้ง หรือรีสตาร์ทเครื่อง

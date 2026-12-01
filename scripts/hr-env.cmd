@@ -4,6 +4,7 @@ rem so the program folder can be moved or copied to another PC. ASCII only.
 for %%I in ("%~dp0..") do set "HR_ROOT=%%~fI"
 set "HR_WEB_PORT=3020"
 set "HR_DB_PORT=5453"
+set "HR_HTTPS_PORT=3443"
 set "HR_RUNTIME=%HR_ROOT%\hr-runtime"
 set "HR_PGCTL=%HR_ROOT%\node_modules\@embedded-postgres\windows-x64\native\bin\pg_ctl.exe"
 set "HR_PGDATA=%HR_ROOT%\.pgdata"
