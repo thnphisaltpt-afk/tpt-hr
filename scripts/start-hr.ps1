@@ -13,6 +13,8 @@ $webPort = 3020
 $dbPort = 5453
 $url = "http://localhost:$webPort"
 $pgCtl = Join-Path $root 'node_modules\@embedded-postgres\windows-x64\native\bin\pg_ctl.exe'
+$startBat = Join-Path $root 'เปิดระบบ.bat'
+$stopBat = Join-Path $root 'ปิดระบบ.bat'
 Set-Location -LiteralPath $root
 [void][IO.Directory]::CreateDirectory($runtime)
 $log = Join-Path $runtime 'launcher.log'
@@ -50,14 +52,13 @@ function Get-JsonFromZip([string]$Zip) {
         } finally { $z.Dispose() }
     } catch { return $null }
 }
-# Stop the system and anything else running from this folder's node_modules (postgres.exe, node.exe), so its files can be replaced.
+# Stop the system (ปิดระบบ.bat: web, clean database shutdown, both windows) before files under node_modules are replaced.
 function Stop-FromFolder {
-    & (Join-Path $PSScriptRoot 'stop-hr.ps1') | Out-Null
+    & cmd.exe /c "`"$stopBat`" /quiet" | Out-Null
+    if (Test-Port $dbPort) { throw 'ปิดฐานข้อมูลไม่สำเร็จ — กดไอคอน "ปิดระบบ HR TPT" แล้วลองใหม่ หรือรีสตาร์ทเครื่อง' }
+    # The database is shut down cleanly by now; anything still running from node_modules is a leftover.
     $nm = (Join-Path $root 'node_modules') + '\'
     Get-Process -ErrorAction SilentlyContinue | Where-Object { try { $_.Path -and $_.Path.StartsWith($nm, [StringComparison]::OrdinalIgnoreCase) } catch { $false } } | Stop-Process -Force -ErrorAction SilentlyContinue
-    # node.exe itself lives in Program Files, but this system's web server (port 3020) loads native files from
-    # node_modules. Other programs on the machine (another Next app on another port) are left alone.
-    Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" -ErrorAction SilentlyContinue | Where-Object { $c = "$($_.CommandLine)"; $c.IndexOf($root, [StringComparison]::OrdinalIgnoreCase) -ge 0 -or ($c -match 'next[\\/]dist[\\/]bin[\\/]next' -and $c -match "-p\s+$webPort\b") } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     Start-Sleep -Seconds 2
 }
 function Get-LanIps { try { [Net.Dns]::GetHostAddresses([Net.Dns]::GetHostName()) | Where-Object { $_.AddressFamily -eq 'InterNetwork' -and -not $_.ToString().StartsWith('127.') -and -not $_.ToString().StartsWith('169.254.') } | ForEach-Object { $_.ToString() } } catch { @() } }
@@ -86,8 +87,7 @@ try {
         $have = try { (Invoke-RestMethod -Uri "$url/api/version" -TimeoutSec 5).version } catch { '' }
         if ($want -and $have -ne $want) {
             Say "ระบบที่เปิดอยู่เป็นรุ่น $(if ($have) { $have } else { 'เก่า' }) แต่ไฟล์ในโฟลเดอร์เป็นรุ่น $want — กำลังปิดรุ่นเก่าเพื่อเปิดรุ่นใหม่" 'Yellow'
-            & (Join-Path $PSScriptRoot 'stop-hr.ps1') | Out-Null
-            Start-Sleep -Seconds 2
+            Stop-FromFolder
         } else {
             Say "ระบบ HR ทำงานอยู่แล้ว (รุ่น $have): $url" 'Green'
             if (!$Quiet) { Start-Process "$url/login" }
@@ -145,13 +145,12 @@ try {
     # Forward slashes: inside NODE_OPTIONS a backslash is an escape character (C:\TPT-HR would become C:TPT-HR).
     $env:NODE_OPTIONS = '--require "' + ((Join-Path $root 'scripts\exfat-readlink-fix.cjs') -replace '\\', '/') + '"'
 
-    # 2. Database (its own PostgreSQL in .pgdata, port 5453, only reachable from this machine).
+    # 2. Database (its own PostgreSQL in .pgdata, port 5453, only reachable from this machine), opened by เปิดระบบ.bat
+    #    in its own minimised window, exactly as the desktop icon and the keep-alive task do.
     if (!(Test-Port $dbPort)) {
         Say '[2/5] กำลังเปิดฐานข้อมูล' 'Cyan'
-        $dbLog = Join-Path $runtime 'postgres.log'; $dbErr = Join-Path $runtime 'postgres-error.log'
-        $pg = Start-Process -FilePath $node -ArgumentList @('node_modules/tsx/dist/cli.mjs', 'scripts/local-postgres.ts') -WorkingDirectory $root -RedirectStandardOutput $dbLog -RedirectStandardError $dbErr -PassThru -WindowStyle Hidden
-        Set-Content -LiteralPath (Join-Path $runtime 'postgres.pid') -Value $pg.Id -Encoding Ascii
-        Wait-Until { [bool](Select-String -LiteralPath $dbLog -SimpleMatch 'PostgreSQL running:' -Quiet -ErrorAction SilentlyContinue) } 150 'ฐานข้อมูล' $dbErr $pg $dbLog
+        & cmd.exe /c "`"$startBat`" /auto /dbonly"
+        if ($LASTEXITCODE -ne 0) { throw "ฐานข้อมูลไม่เริ่มทำงาน`n$(Get-Tail (Join-Path $runtime 'autostart.log'))" }
     }
     Invoke-Required $npm @('run', 'db:deploy')
 
@@ -219,22 +218,26 @@ try {
         Set-Content -LiteralPath $buildStamp -Value "$src" -Encoding Ascii
     }
 
-    # 5. Web server on every network card, so other PCs and phones on the LAN can open it.
+    # 5. Web server (all network cards, so other PCs and phones on the LAN can open it), by เปิดระบบ.bat.
     Say '[5/5] กำลังเปิดระบบ HR' 'Cyan'
-    $webLog = Join-Path $runtime 'web.log'; $webErr = Join-Path $runtime 'web-error.log'
-    $web = Start-Process -FilePath $node -ArgumentList @('node_modules/next/dist/bin/next', 'start', '-H', '0.0.0.0', '-p', "$webPort") -WorkingDirectory $root -RedirectStandardOutput $webLog -RedirectStandardError $webErr -PassThru -WindowStyle Hidden
-    Set-Content -LiteralPath (Join-Path $runtime 'web.pid') -Value $web.Id -Encoding Ascii
-    Wait-Until { Test-Web } 120 'เว็บของระบบ HR' $webErr $web $webLog
+    # Prepared: เปิดระบบ.bat starts this version directly from now on (until the files change again).
+    Set-Content -LiteralPath (Join-Path $runtime 'prepared-version.txt') -Value "$(& $node 'scripts/hr-version.cjs')" -Encoding Ascii -NoNewline
+    & cmd.exe /c "`"$startBat`" /auto"
+    if ($LASTEXITCODE -ne 0 -or !(Test-Web)) { throw "เว็บของระบบ HR ไม่เริ่มทำงาน`n$(Get-Tail (Join-Path $runtime 'autostart.log'))" }
+    # Older installs registered a logon task that ran this script; switch them to the start/keep-alive tasks.
+    if ((Get-ScheduledTask -TaskName 'TPT HR AutoStart' -ErrorAction SilentlyContinue) -and !(Get-ScheduledTask -TaskName 'TPT HR KeepAlive' -ErrorAction SilentlyContinue)) {
+        try { & (Join-Path $PSScriptRoot 'autostart.ps1') | Out-Null } catch { Say "ตั้งงานเปิดอัตโนมัติใหม่ไม่ได้: $($_.Exception.Message)" 'Yellow' }
+    }
 
     $desk = [Environment]::GetFolderPath('Desktop')
-    if (!(Test-Path (Join-Path $desk 'ระบบ HR TPT.lnk')) -or !(Test-Path (Join-Path $desk 'อัปเดตระบบ HR.lnk'))) { & (Join-Path $PSScriptRoot 'create-shortcuts.ps1') | Out-Null }
+    if (!(Test-Path (Join-Path $desk 'ระบบ HR TPT.lnk')) -or !(Test-Path (Join-Path $desk 'ปิดระบบ HR TPT.lnk')) -or !(Test-Path (Join-Path $desk 'อัปเดตระบบ HR.lnk')) -or (Test-Path (Join-Path $desk 'ปิดระบบ HR.lnk'))) { & (Join-Path $PSScriptRoot 'create-shortcuts.ps1') | Out-Null }
     if (!$Quiet) {
         Write-Host ''
         Write-Host '=============================================' -ForegroundColor Green
         Write-Host '  ระบบ HR TPT เปิดแล้ว' -ForegroundColor Green
         Write-Host "  เครื่องนี้:            $url"
         foreach ($ip in (Get-LanIps)) { Write-Host "  เครื่องอื่น/มือถือ:   http://${ip}:$webPort" -ForegroundColor Green }
-        Write-Host '  ปิดหน้าต่างนี้ได้ ระบบยังทำงานต่อ (ปิดระบบด้วยไอคอน "ปิดระบบ HR")'
+        Write-Host '  ปิดหน้าต่างนี้ได้ ระบบยังทำงานต่อ (ปิดระบบด้วยไอคอน "ปิดระบบ HR TPT")'
         Write-Host '=============================================' -ForegroundColor Green
         if (!(Test-Path (Join-Path $runtime 'autostart-asked'))) {
             $a = Read-Host 'ให้เปิดระบบ HR อัตโนมัติทุกครั้งที่เข้าเครื่องนี้ไหม? (y = ใช่ / n = ไม่)'

@@ -18,6 +18,9 @@ async function main() {
     initdbFlags: ["--encoding=UTF8", "--locale=C"],
   });
   const fs = await import("node:fs");
+  // เปิดระบบ.bat waits for this file (port open AND database created) before starting the web server.
+  const ready = process.env.HR_DB_READY_FILE;
+  if (ready) fs.rmSync(ready, { force: true });
   if (!fs.existsSync(path.resolve(".pgdata", "PG_VERSION"))) {
     if (process.platform === "win32") await initdbWindows(fs);
     else await pg.initialise();
@@ -28,8 +31,10 @@ async function main() {
   } catch {
     /* already exists */
   }
+  if (ready) fs.writeFileSync(ready, new Date().toISOString());
   console.log(`PostgreSQL running: postgresql://postgres:postgres@localhost:${port}/${process.env.LOCAL_PG_DB ?? "tpthr"}  (Ctrl+C to stop)`);
   const stop = async () => {
+    if (ready) fs.rmSync(ready, { force: true });
     await pg.stop();
     process.exit(0);
   };

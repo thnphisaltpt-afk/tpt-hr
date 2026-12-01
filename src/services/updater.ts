@@ -89,11 +89,15 @@ export async function startUpdate(): Promise<{ started: true }> {
   if (info.mode !== "ready" || process.platform !== "win32") throw new Error("อัปเดตจากหน้าเว็บได้เฉพาะบนเครื่องหลัก (Windows) ที่ตั้งค่าตัวอัปเดตแล้ว");
   if (info.last?.state === "running" && info.last.at && Date.now() - Date.parse(info.last.at) < 20 * 60_000) throw new Error("กำลังอัปเดตอยู่แล้ว");
   const script = path.join(ROOT, "scripts", "update-hr.ps1");
-  const child = spawn(path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe"), ["-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", script, "-Auto"], {
+  const ps = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+  // Through "cmd /c start": the updater's parent is a cmd that exits at once, so it is not part of this web server's
+  // process tree — ปิดระบบ.bat closes the web server with taskkill /T, which would otherwise end the updater too.
+  const child = spawn("cmd.exe", ["/d", "/s", "/c", `"start "" /min "${ps}" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "${script}" -Auto"`], {
     cwd: ROOT,
     detached: true,
     stdio: "ignore",
     windowsHide: true,
+    windowsVerbatimArguments: true,
     env: gitEnv,
   });
   child.unref();
