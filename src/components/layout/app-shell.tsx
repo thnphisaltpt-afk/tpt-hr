@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { NotificationRefresh } from "@/components/notification-refresh";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { EmbedBridge, PeekPanel } from "./peek";
 import { CommandPalette } from "./command-palette";
@@ -792,7 +791,6 @@ function Header({
             </span>
           )}
           <NotificationChime unread={unread} />
-          <NotificationRefresh unread={unread} />
           <Link
             href="/notifications"
             className={cn(

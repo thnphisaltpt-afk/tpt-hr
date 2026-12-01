@@ -12,6 +12,8 @@ import { compactUi } from "@/lib/ui-mode";
 import { todayTasks } from "@/services/today";
 import { RELEASES } from "@/lib/version";
 import { UpdateBanner } from "@/components/layout/update-banner";
+import { LiveSync } from "@/components/live-sync";
+import { changeStamp } from "@/services/changes";
 
 export default async function AppLayout({
   children,
@@ -22,7 +24,7 @@ export default async function AppLayout({
   // Hide menu entries the user cannot use; every page and API still checks permissions itself.
   const nav = NAV.filter((n) => !n.permission || can(actor, n.permission));
   const roleNames = actor.roles.map((r) => DEFAULT_ROLES[r]?.name ?? r);
-  const [unread, brand, me, today] = await Promise.all([
+  const [unread, brand, me, today, live] = await Promise.all([
     unreadCount(actor),
     getBranding(),
     prisma.user.findUnique({
@@ -30,6 +32,8 @@ export default async function AppLayout({
       select: { tourSeenAt: true },
     }),
     todayTasks(actor),
+    // The change marker as of this render: the poller compares against what this page actually shows.
+    changeStamp(actor),
   ]);
   const tour = {
     pending:
@@ -42,6 +46,7 @@ export default async function AppLayout({
   return (
     <>
     <SamePageLinks />
+    <LiveSync stamp={live.stamp} />
     <AppShell
       brand={brand}
       nav={nav}

@@ -41,8 +41,9 @@ export function readCookie(req: Request, name: string): string | null {
 export const clientIp = (req: Request) =>
   req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? req.headers.get("x-real-ip") ?? null;
 
+/** Every API answer is live data: never stored by the browser or a proxy (no-store), so a re-read is always fresh. */
 export const json = (data: unknown, status = 200, headers?: HeadersInit) =>
-  new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", ...headers } });
+  new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...headers } });
 
 /**
  * Every API route goes through this wrapper:

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -28,6 +29,7 @@ let seq = Date.now();
  */
 export function JobEditor({ initial, holidays, weeklyOff, employees, writer }: { initial: JobSheet & { id: string }; holidays: [string, string][]; weeklyOff: number[]; employees: Emp[]; writer: boolean }) {
   const toast = useToast();
+  const router = useRouter();
   const cal: JobCalendar = useMemo(() => ({ holidays: new Map(holidays), weeklyOff }), [holidays, weeklyOff]);
   const [j, setJ] = useState<JobSheet>(initial);
   const [saved, setSaved] = useState(JSON.stringify(initial));
@@ -39,6 +41,13 @@ export function JobEditor({ initial, holidays, weeklyOff, employees, writer }: {
   const kinds: JobKind[] = hasHoliday ? [...JOB_KINDS] : ["n", "o"];
   const ro = !writer;
   const nick = (name: string) => employees.find((x) => plain(x.name) === plain(name))?.nickname ?? "";
+
+  // Someone else saved this sheet (live sync re-read the page): show their version unless we have our own edits.
+  useEffect(() => {
+    const fresh = JSON.stringify(initial);
+    if (!dirty && fresh !== saved) { setJ(initial); setSaved(fresh); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initial]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -64,6 +73,7 @@ export function JobEditor({ initial, holidays, weeklyOff, employees, writer }: {
       setJ(next);
       setSaved(JSON.stringify({ ...next, id: initial.id }));
       toast({ title: "บันทึกแล้ว", message: `รวมสุทธิ ${money(jobTotals(next, cal).net)} บาท`, tone: "success" });
+      router.refresh();
     } catch (e) {
       toast({ title: "บันทึกไม่สำเร็จ", message: e instanceof ApiError ? e.message : undefined, tone: "error" });
     } finally {
@@ -101,7 +111,7 @@ export function JobEditor({ initial, holidays, weeklyOff, employees, writer }: {
   const red = (k: string) => (k.startsWith("h") ? "text-danger" : "");
 
   return (
-    <>
+    <div data-unsaved={dirty ? "true" : undefined}>
       <PageHeader
         title={j.name || "(ไม่มีชื่อ)"}
         description={`${days.length ? `${dayLabel(days[0])}${days.length > 1 ? ` – ${dayLabel(days[days.length - 1])}` : ""} · ` : ""}${t.people} คน · รวมสุทธิ ${money(t.net)} บาท`}
@@ -282,7 +292,7 @@ export function JobEditor({ initial, holidays, weeklyOff, employees, writer }: {
           <Button onClick={save} loading={busy}><Icon name="check" size={15} /> บันทึก</Button>
         </div>
       )}
-    </>
+    </div>
   );
 }
 

@@ -12,6 +12,6 @@ export async function GET() {
   const bytes = await readStoredFile(att.storageKey).catch(() => null);
   if (!bytes) return new Response("not found", { status: 404 });
   return new Response(new Uint8Array(bytes), {
-    headers: { "content-type": att.mimeType, "x-content-type-options": "nosniff", "cache-control": "public, max-age=300" },
+    headers: { "content-type": att.mimeType, "x-content-type-options": "nosniff", "cache-control": "no-cache" },
   });
 }
