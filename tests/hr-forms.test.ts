@@ -48,7 +48,7 @@ describe("HR forms", () => {
       const d = await getHrDocument(a.hr, r.id);
       expect(d.form.title).toBe("หนังสือรับรองการทำงาน");
       expect(all(d.rendered.blocks)).toContain("จนถึงปัจจุบัน");
-      expect((d.snapshot as Record<string, unknown>).x_nope).toBeUndefined();
+      expect((d.snapshot as unknown as Record<string, unknown>).x_nope).toBeUndefined();
       await expect(createHrDocument(a.employee, { form: 32, name: "x", date: "2026-11-30" })).rejects.toThrow();
       await expect(createHrDocument(a.hr, { form: 14, name: "x", date: "2026-11-30" })).rejects.toThrow("สลิป");
     });

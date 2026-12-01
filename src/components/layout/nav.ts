@@ -83,7 +83,7 @@ export const NAV: NavItem[] = [
   { href: "/warnings", label: "หนังสือตักเตือน", description: "ออกใบเตือน ติดตามการรับทราบ และสถานะเอกสารประจำตัว", icon: "warning", group: "doc", permission: "warning:read" },
   { href: "/hr-forms", label: "แบบฟอร์ม HR", description: "ใบสมัครงาน หนังสือรับรอง และแบบฟอร์มอื่น ๆ", icon: "file", group: "doc", permission: "document:write" },
 
-  { href: "/reports", label: "รายงาน", description: "รายงานเวลา การลา OT เงินเดือน และวันหมดอายุเอกสาร", icon: "report", group: "report", permission: "report:read", plannedIn: "P8" },
+  { href: "/reports", label: "รายงาน", description: "รายงานเวลา การลา OT เงินเดือน และวันหมดอายุเอกสาร", icon: "report", group: "report", permission: "report:read" },
 
   { href: "/notifications", label: "การแจ้งเตือน", description: "รายการที่ต้องดำเนินการ", icon: "bell", group: "system" },
   { href: "/audit-logs", label: "ประวัติการดำเนินการ", description: "ใคร ทำอะไร เมื่อไร ค่าเดิม → ค่าใหม่", icon: "history", group: "system", permission: "audit:read" },
